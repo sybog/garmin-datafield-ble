@@ -40,7 +40,44 @@
 ## Garmin Connect IQ：真机运行
 
 - **真机安装走 MTP 文件传输**：新款 Garmin 连电脑时走 MTP、不挂载磁盘；用 MTP 工具
-  把 `.prg` 放进手表的 `Internal Storage/GARMIN/APPS/`（macOS 可用 **OpenMTP**）。
+  把 `.prg` 放进手表的 `Internal Storage/GARMIN/APPS/`（macOS 可用 **OpenMTP** 或 `libmtp` 命令行）。
   操作前提：手表 USB 模式切到 **MTP**（或连电脑时批准弹出的数据连接提示），并先退出 Garmin Express。
 - **真机验证 app 已装**：手表上 `Activities & Apps → 选活动 → 活动设置 → Data Screens → Layout → Data Fields`
   里出现该字段名即成功。
+
+## Garmin Connect IQ：MTP 命令行操作（libmtp）
+
+前置：`brew install libmtp`，手表 USB 模式为 MTP，**OpenMTP 必须关闭**（否则设备被占用报 `libusb_claim_interface() = -3`）。
+
+### 列出文件（找 CIQ_LOG.YML 等）
+
+```bash
+mtp-filetree 2>&1 | grep -i "CIQ_LOG\|Apps"
+# 输出示例：
+#   16777229 Apps
+#     16778048 CIQ_LOG.YML
+```
+
+### 读取手表日志
+
+```bash
+# 用 mtp-filetree 拿到的 file_id
+mtp-getfile <file_id> /tmp/CIQ_LOG.YML
+```
+
+日志内容：只记录**崩溃/异常**（`Error: ...`），`System.println` 不写入此文件。
+正常运行的 app 不会新增日志行。
+
+### 部署 PRG 到手表
+
+```bash
+# 第二个参数是目标目录（带前导斜杠，不带文件名），文件名自动取本地 basename
+cd <project_root> && mtp-sendfile bin/<name>.prg /GARMIN/Apps
+# 成功输出：New file ID: <id>
+```
+
+注意：
+- 路径必须是 `/GARMIN/Apps`，不能写成 `/GARMIN/Apps/runnerble.prg`（否则报 `Parent folder could not be found`）
+- 同 app id + 同签名 key = 自动覆盖；签名不同 = 静默失败（手表日志会出现 `Signature check failed`）
+- 手表开始活动后会断开 MTP，需重新插拔 USB 才能再操作
+- `mtp-detect` 可确认设备连接：`mtp-detect 2>&1 | grep -i "Model\|Found"`
