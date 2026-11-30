@@ -8,7 +8,7 @@
 
 ```
 [Enduro 2: CIQ DataField]  --BLE central-->  [iPhone: CBPeripheralManager]
-        每秒 requestWrite(11 字节)                     didReceiveWrite 解析并显示
+        每秒 requestWrite("RUN1" 帧, 14 字节)            didReceiveWrite 解析并显示
 ```
 
 为什么是这个方向：CIQ 的 `BluetoothLowEnergy` 模块**只有 central 角色**（官方文档原话
@@ -39,16 +39,21 @@ SDK Manager 里**没有独立的 Enduro 2 可装**，它归在 fenix7x 这个 pr
 - `ios/` —— iOS 验证 app（CoreBluetooth peripheral）
 - `dev.der` —— 本地签名 key（命令行 build 用；VS Code 插件会用自己的 key）
 
-## 11 字节 payload 编码（手表 write，iOS 解析）
+## payload 帧编码：NUS RX + "RUN1" magic（手表 write，iOS 解析）
+
+传输走事实标准 **Nordic UART Service**：Service `6E400001-…`、RX(写) `6E400002-…`（central 写→peripheral，
+正好匹配「手表 central 写、手机 peripheral 收」的方向）。手表按**广播里的 Service UUID**发现手机（不再按设备名）。
+帧首 4 字节 magic 为 ASCII `"RUN1"`(`52 55 4E 31`)——十六进制里直接读出 "RUN1"，末位 `1` 把 schema
+版本焊进 magic：改布局就改末位，接收端不认即整帧丢弃，天然 Fail Fast。共 **14 字节**（≤20 MTU）。
 
 | 偏移 | 长度 | 含义 | 单位 |
 |---|---|---|---|
-| 0 | 1 | magic `0x52` ('R') | - |
-| 1 | 1 | 心率 hr | bpm |
-| 2-3 | 2 | 配速 pace（大端） | 秒/公里 |
-| 4 | 1 | 步频 cadence | 步/分(rpm) |
-| 5-7 | 3 | 距离 distance（大端） | 米 |
-| 8-10 | 3 | 活动时间 timerTime（大端） | 秒 |
+| 0-3 | 4 | magic `"RUN1"` (`52 55 4E 31`) | - |
+| 4 | 1 | 心率 hr | bpm |
+| 5-6 | 2 | 配速 pace（大端） | 秒/公里 |
+| 7 | 1 | 步频 cadence | 步/分(rpm) |
+| 8-10 | 3 | 距离 distance（大端） | 米 |
+| 11-13 | 3 | 活动时间 timerTime（大端） | 秒 |
 
 ## 手表端 build & 部署到 Enduro 2
 
@@ -77,7 +82,8 @@ iPhone 屏幕上每秒刷新一行 `HR / 配速 / 步频 / 距离 / 时间`，�
 
 ## 已知坑
 
-1. **iOS peripheral 不广播手机本名**：本例用自定义 local name `GARMIN-VERIFY`，手表按它匹配。
+1. **发现按 Service UUID，不按设备名**：手表从广播的 Service UUID 列表里匹配 NUS `6E400001-…`；
+   `GARMIN-VERIFY` 只是给人眼看的 local name，不参与寻址。
 2. **别用模拟器验 BLE**：CIQ 模拟器做 BLE 要额外插 nRF52840 dongle，且 SDK 9.2 的模拟器 BLE 桥有已知 bug
    （`onConnectedStateChanged` 永不触发，CIQQA-4692）。BLE 一律真机验。
 3. **步频**：无步频传感器/未计算时 `currentCadence` 可能为 null，代码已兜底为 0。

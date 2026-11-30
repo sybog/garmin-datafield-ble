@@ -6,10 +6,16 @@ import Toybox.Lang;
 import Toybox.System;
 import Toybox.WatchUi;
 
-// —— 必须与 iOS 端一致 ——
-const ADV_NAME = "GARMIN-VERIFY";
-const SVC_UUID = "7a1b0001-2c3d-4e5f-6a7b-8c9d0e1f2a3b";
-const CHR_UUID = "7a1b0002-2c3d-4e5f-6a7b-8c9d0e1f2a3b";
+// —— 与 iOS 端一致：采用事实标准 Nordic UART Service (NUS) ——
+// Service 6E400001-…  RX(central 写) 6E400002-…  TX(notify) 6E400003-…
+const SVC_UUID = "6e400001-b5a3-f393-e0a9-e50e24dcca9e"; // NUS Service
+const CHR_UUID = "6e400002-b5a3-f393-e0a9-e50e24dcca9e"; // NUS RX (central 写)
+
+// 载荷帧 Magic：ASCII "RUN1" = 52 55 4E 31
+//   · 十六进制 / nRF Connect 里直接读出 "RUN1"，一眼知是跑步遥测
+//   · 末位 '1' 把 schema 版本焊进 magic：改布局即改末位，
+//     接收端不认就整帧不匹配 —— 天然 Fail Fast，不会静默错位解析
+const MAGIC = [0x52, 0x55, 0x4E, 0x31]; // "RUN1"
 
 // ---------------------------------------------------------------------------
 // BLE central 委托：扫描 -> 匹配 -> pairDevice -> 连上后发现 characteristic
@@ -65,33 +71,27 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
                 System.println("ble: scan#" + diagCount.toNumber() + " name=" + dname + " rssi=" + rssi);
             }
 
-            // 匹配条件：设备名 OR service UUID
-            var match = false;
-            var name = sr.getDeviceName();
-            if (name != null && (name as String).equals(ADV_NAME)) {
-                match = true;
-            }
-            if (!match) {
-                var uuidIter = sr.getServiceUuids();
-                if (uuidIter != null) {
-                    while (true) {
-                        var u = uuidIter.next();
-                        if (u == null) { break; }
-                        if (u.equals(BluetoothLowEnergy.stringToUuid(SVC_UUID))) {
-                            match = true;
-                            break;
-                        }
-                    }
-                }
-            }
-
-            if (match) {
+            // 标准发现姿势：按广播里的 Service UUID 过滤（设备名不参与寻址）
+            if (matchesService(sr)) {
                 BluetoothLowEnergy.setScanState(BluetoothLowEnergy.SCAN_STATE_OFF);
-                System.println("ble: match (" + (name != null ? name : "by uuid") + "), pairing");
+                System.println("ble: match by service uuid, pairing");
                 device = BluetoothLowEnergy.pairDevice(sr);   // 触发连接
                 return;
             }
         }
+    }
+
+    //! 广播里携带目标 Service UUID 即匹配
+    private function matchesService(sr) {
+        var uuidIter = sr.getServiceUuids();
+        if (uuidIter == null) { return false; }
+        var target = BluetoothLowEnergy.stringToUuid(SVC_UUID);
+        while (true) {
+            var u = uuidIter.next();
+            if (u == null) { break; }
+            if (u.equals(target)) { return true; }
+        }
+        return false;
     }
 
     function onScanStateChange(state, status) {
@@ -164,7 +164,7 @@ class RunnerField extends WatchUi.SimpleDataField {
             app.ble.writePacket(encode(info));
             // 连接后：显示设备名 + 数据
             if (app.ble.connected) {
-                label = ADV_NAME;
+                label = "RUN";
                 var hr = (info.currentHeartRate != null) ? info.currentHeartRate : 0;
                 var distKm = ((info.elapsedDistance != null) ? info.elapsedDistance.toNumber() : 0.0) / 1000.0;
                 var ms = (info.timerTime != null) ? info.timerTime : 0;
@@ -195,7 +195,7 @@ class RunnerField extends WatchUi.SimpleDataField {
         return 0.0;
     }
 
-    // 编 11 字节 ByteArray（见 README 表）
+    // 编 14 字节 ByteArray：magic "RUN1" + 5 指标（见 README 表）
     private function encode(info) {
         var hr = (info.currentHeartRate != null) ? info.currentHeartRate : 0;
         var cad = (info.currentCadence != null) ? info.currentCadence : 0;            // rpm
@@ -205,7 +205,7 @@ class RunnerField extends WatchUi.SimpleDataField {
         var pace = paceSec(info).toNumber();
 
         return [
-            0x52,
+            MAGIC[0], MAGIC[1], MAGIC[2], MAGIC[3],
             hr & 0xFF,
             (pace >> 8) & 0xFF,
             pace & 0xFF,

@@ -2,15 +2,16 @@ import UIKit
 import CoreBluetooth
 
 /// 极简验证 app：把 iPhone 变成一个 BLE peripheral，暴露一个可写 characteristic，
-/// 接收手表 CIQ DataField 每秒 requestWrite 过来的 11 字节包并显示。
+/// 接收手表 CIQ DataField 每秒 requestWrite 过来的 "RUN1" 帧（14 字节）并显示。
 ///
 /// 用法见 ios/README.md。
 final class VerifyViewController: UIViewController, CBPeripheralManagerDelegate {
 
-    // —— 必须与手表端 manifest/monkeyc 里的常量一致 ——
+    // —— 与手表端一致：事实标准 Nordic UART Service (NUS) ——
+    // 手表按广播里的 Service UUID 发现本机，advName 仅供人眼识别
     private let advName = "GARMIN-VERIFY"
-    private let svcUUID = CBUUID(string: "7A1B0001-2C3D-4E5F-6A7B-8C9D0E1F2A3B")
-    private let chrUUID = CBUUID(string: "7A1B0002-2C3D-4E5F-6A7B-8C9D0E1F2A3B")
+    private let svcUUID = CBUUID(string: "6E400001-B5A3-F393-E0A9-E50E24DCCA9E") // NUS Service
+    private let chrUUID = CBUUID(string: "6E400002-B5A3-F393-E0A9-E50E24DCCA9E") // NUS RX (central 写)
 
     private var pm: CBPeripheralManager!
     private var chr: CBMutableCharacteristic!
@@ -48,7 +49,7 @@ final class VerifyViewController: UIViewController, CBPeripheralManagerDelegate 
 
     func peripheralManager(_ peripheral: CBPeripheralManager, didAdd service: CBService, error: Error?) {
         peripheral.startAdvertising([
-            CBAdvertisementDataLocalNameKey: advName,          // 手表按此 local name 匹配
+            CBAdvertisementDataLocalNameKey: advName,          // 仅供人眼识别；手表按 Service UUID 匹配
             CBAdvertisementDataServiceUUIDsKey: [svcUUID]
         ])
         write("广播中: \(advName)\n等待手表连接…")
@@ -58,12 +59,13 @@ final class VerifyViewController: UIViewController, CBPeripheralManagerDelegate 
     func peripheralManager(_ peripheral: CBPeripheralManager, didReceiveWrite requests: [CBATTRequest]) {
         for req in requests {
             let b = [UInt8](req.value)
-            if b.count >= 11 && b[0] == 0x52 {
-                let hr = Int(b[1])
-                let pace = (Int(b[2]) << 8) | Int(b[3])        // 秒/公里
-                let cad = Int(b[4])                            // 步/分
-                let dist = (Int(b[5]) << 16) | (Int(b[6]) << 8) | Int(b[7]) // 米
-                let time = (Int(b[8]) << 16) | (Int(b[9]) << 8) | Int(b[10]) // 秒
+            // magic "RUN1" = 52 55 4E 31；版本焊在末位，不认即整帧丢弃
+            if b.count >= 14, b[0] == 0x52, b[1] == 0x55, b[2] == 0x4E, b[3] == 0x31 {
+                let hr = Int(b[4])
+                let pace = (Int(b[5]) << 8) | Int(b[6])        // 秒/公里
+                let cad = Int(b[7])                            // 步/分
+                let dist = (Int(b[8]) << 16) | (Int(b[9]) << 8) | Int(b[10]) // 米
+                let time = (Int(b[11]) << 16) | (Int(b[12]) << 8) | Int(b[13]) // 秒
                 let pk = String(format: "%d:%02d", pace / 60, pace % 60)
                 write("HR \(hr)  配速 \(pk)/km  步频 \(cad)  距离 \(String(format: "%.2f", Double(dist)/1000))km  时间 \(time)s")
             } else {
