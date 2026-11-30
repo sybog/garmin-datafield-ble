@@ -1,0 +1,26 @@
+<?xml version="1.0"?>
+<iq:manifest xmlns:iq="http://www.garmin.com/xml/connectiq" version="1">
+    <iq:application entry="RunnerBleApp"
+        launcherIcon="@Drawables.LauncherIcon"
+        id="FDD1E0A32AF74654868FB02F8A26398D"
+        minSdkVersion="3.2.0"
+        name="@Strings.AppName"
+        type="datafield"
+        version="0.1.0">
+
+        <iq:products>
+            <iq:product id="fenix7x"/>
+        </iq:products>
+
+        <iq:permissions>
+            <iq:uses-permission id="BluetoothLowEnergy"/>
+        </iq:permissions>
+
+        <iq:languages>
+            <iq:language>eng</iq:language>
+        </iq:languages>
+
+        <iq:barrels/>
+
+    </iq:application>
+</iq:manifest>

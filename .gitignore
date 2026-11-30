@@ -1,0 +1,17 @@
+# Connect IQ 构建产物
+bin/
+*.prg
+*.prg.debug.xml
+gen/
+*.mir
+
+# 签名密钥
+*.der
+
+# Xcode
+xcuserdata/
+DerivedData/
+*.xcworkspace/xcuserdata/
+
+# macOS
+.DS_Store

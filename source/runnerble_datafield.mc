@@ -1,0 +1,173 @@
+import Toybox.Activity;
+import Toybox.Application;
+import Toybox.BluetoothLowEnergy;
+import Toybox.Graphics;
+import Toybox.Lang;
+import Toybox.System;
+import Toybox.WatchUi;
+
+// —— 必须与 iOS 端一致 ——
+const ADV_NAME = "GARMIN-VERIFY";
+const SVC_UUID = "7a1b0001-2c3d-4e5f-6a7b-8c9d0e1f2a3b";
+const CHR_UUID = "7a1b0002-2c3d-4e5f-6a7b-8c9d0e1f2a3b";
+
+// ---------------------------------------------------------------------------
+// BLE central 委托：扫描 -> 匹配 -> pairDevice -> 连上后发现 characteristic
+// ---------------------------------------------------------------------------
+class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
+
+    public var device = null;   // BluetoothLowEnergy.Device or Null
+    public var chr = null;      // BluetoothLowEnergy.Characteristic or Null
+    public var connected = false;
+
+    function initialize() {
+        BluetoothLowEnergy.BleDelegate.initialize();
+    }
+
+    function startScan() {
+        BluetoothLowEnergy.setScanState(BluetoothLowEnergy.SCAN_STATE_SCANNING);
+    }
+
+    function onScanResults(results) {
+        while (true) {
+            var r = results.next();
+            if (r == null) { break; }
+            var sr = r as BluetoothLowEnergy.ScanResult;
+
+            var name = sr.getDeviceName();
+            if (name != null && (name as String).equals(ADV_NAME)) {
+                BluetoothLowEnergy.setScanState(BluetoothLowEnergy.SCAN_STATE_OFF);
+                System.println("ble: match, pairing");
+                device = BluetoothLowEnergy.pairDevice(sr);   // 触发连接
+                return;
+            }
+        }
+    }
+
+    function onScanStateChange(state, status) {
+        // 诊断用
+    }
+
+    function onConnectedStateChanged(dev, state) {
+        if (state == BluetoothLowEnergy.CONNECTION_STATE_CONNECTED) {
+            connected = true;
+            System.println("ble: connected");
+            discover(dev);
+        } else {
+            connected = false;
+            chr = null;
+            System.println("ble: disconnected");
+        }
+    }
+
+    private function discover(dev) {
+        try {
+            var svc = dev.getService(BluetoothLowEnergy.stringToUuid(SVC_UUID));
+            if (svc != null) {
+                chr = svc.getCharacteristic(BluetoothLowEnergy.stringToUuid(CHR_UUID));
+                System.println("ble: char found=" + (chr != null));
+            } else {
+                System.println("ble: service not found");
+            }
+        } catch (ex) {
+            System.println("ble: discover failed: " + ex);
+        }
+    }
+
+    // 把 payload 写到 iOS 的 characteristic（≤20 字节）
+    function writePacket(bytes) {
+        if (connected && chr != null) {
+            try {
+                chr.requestWrite(bytes);
+            } catch (ex) {
+                System.println("ble: write failed: " + ex);
+            }
+        }
+    }
+
+    function onCharacteristicWrite(characteristic, status) {
+        // 可选：确认写成功
+    }
+}
+
+// ---------------------------------------------------------------------------
+// DataField 本体：每秒 compute(info) 被调用 -> 读 5 指标 -> write -> 显示
+// ---------------------------------------------------------------------------
+class RunnerField extends WatchUi.SimpleDataField {
+
+    function initialize() {
+        SimpleDataField.initialize();
+        label = "BLE RUN";
+    }
+
+    function compute(info) {
+        var app = Application.getApp() as RunnerBleApp;
+        if (app != null && app.ble != null) {
+            app.ble.writePacket(encode(info));
+        }
+        var hr = (info.currentHeartRate != null) ? info.currentHeartRate : 0;
+        var cad = (info.currentCadence != null) ? info.currentCadence : 0;
+        var pace = paceSec(info).toNumber();
+        return "H" + hr.format("%d") + " C" + cad.format("%d") + " P" + pace.format("%d");
+    }
+
+    private function paceSec(info) {
+        var sp = info.currentSpeed;
+        if (sp != null && sp > 0.1) {
+            return 1000.0 / sp;          // 秒/公里
+        }
+        return 0.0;
+    }
+
+    // 编 11 字节 ByteArray（见 README 表）
+    private function encode(info) {
+        var hr = (info.currentHeartRate != null) ? info.currentHeartRate : 0;
+        var cad = (info.currentCadence != null) ? info.currentCadence : 0;            // rpm
+        var dist = (info.elapsedDistance != null) ? info.elapsedDistance.toNumber() : 0;  // 米
+        var ms = (info.timerTime != null) ? info.timerTime : 0;
+        var time = (ms / 1000).toNumber();                                            // 秒
+        var pace = paceSec(info).toNumber();
+
+        return [
+            0x52,
+            hr & 0xFF,
+            (pace >> 8) & 0xFF,
+            pace & 0xFF,
+            cad & 0xFF,
+            (dist >> 16) & 0xFF,
+            (dist >> 8) & 0xFF,
+            dist & 0xFF,
+            (time >> 16) & 0xFF,
+            (time >> 8) & 0xFF,
+            time & 0xFF
+        ]b;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// DataField 的 AppBase：生命周期 + 持有 BLE delegate
+// ---------------------------------------------------------------------------
+class RunnerBleApp extends Application.AppBase {
+
+    public var ble = null;   // BleCentralDelegate
+
+    function initialize() {
+        AppBase.initialize();
+    }
+
+    function onStart(state) {
+        ble = new BleCentralDelegate();
+        BluetoothLowEnergy.setDelegate(ble);
+        ble.startScan();
+    }
+
+    function onStop(state) {
+        if (ble != null && ble.device != null) {
+            BluetoothLowEnergy.unpairDevice(ble.device);
+        }
+    }
+
+    function getInitialView() {
+        return [new RunnerField()];
+    }
+}
