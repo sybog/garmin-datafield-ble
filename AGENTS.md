@@ -1,10 +1,12 @@
 ## Garmin Connect IQ：编译
 
-- **device id 由目标表决定、按 SDK 探测**：在 SDK 的 device profile 目录（每个设备一个
-  `<id>/compiler.json`）里按 `displayName` / `deviceId` / `deviceGroup` 找目标表，定出 device id；
-  manifest 的 `<iq:product id>` 与 `monkeyc -d` 都用它。
-- **编译**：`monkeyc -f monkey.jungle -o bin/<name>.prg -d <device id> -w -y <key.der>`；
-  会同时产出 `<name>.prg.debug.xml`，调试/部署时与 prg 配套。
+- **device id 直接用设备名**：就是 manifest `<iq:product id>` 的值（本项目 `fenix7x`），
+  `monkeyc -d` 与 `monkeydo` 都用它。新版 SDK（如 9.3.0）已没有旧的
+  `device profile 目录 / <id>/compiler.json` 那套结构，别再去翻 compiler.json。
+- **编译（签名 key 是关键）**：`monkeyc -f monkey.jungle -o bin/<name>.prg -d <device id> -w -y developer_key`；
+  会同时产出 `<name>.prg.debug.xml`。**签名 key 必须用项目根目录的 `developer_key`、与 VS Code 插件一致**——
+  用别的 key（如旧的 `dev.der`）签名，模拟器会按 `app id+签名` 记账、判签名冲突而拒绝覆盖，
+  屏幕会一直显示旧代码。
 
 ## Garmin Connect IQ：模拟器运行
 
@@ -14,11 +16,23 @@
   （`<device id>` 用编译该 prg 时同一个）。
   脚本自动起模拟器、注入运行、截图到 `/tmp/ciq-run-<name>.png`，读图判断 UI；
   缺 `CIQ_SDK_BIN` 即报错退出。
+- **反复执行要幂等**：脚本会先判 `:1234` 是否已监听——已就绪直接复用、**不重复 `open`**；
+  若 simulator 进程在但 `:1234` 没监听（半死实例），先杀干净再重开。杀模拟器要用
+  `pkill -9 -f 'ConnectIQ.app'` 杀整个 app；只 `pkill -f 'MacOS/simulator'` 只杀子进程、
+  易残留半死实例，导致 `open` 又复用它、`:1234` 迟迟不就绪。
+- **部署成败看 VM 设备日志**：`$TMPDIR/com.garmin.connectiq/GARMIN/APPS/LOGS/CIQ_LOG.YML`（Spotlight 不索引的隐藏路径）。
+  实测基线：**正常成功的部署不会新增任何行**；失败会追加 `Error: '...'` 块（签名不符就是 `Signature check failed on file: <NAME>`）。
+  脚本已据此 fail-fast：注入前后取该日志增量，为空=正常，出现新增（尤其含 `Error`）即报错并贴出原文。
+  排查时先 `tail` 这个文件，比看 `monkeydo` 输出可靠得多（签名冲突不回传给 `monkeydo`、也不弹 UI，只写这里）。
 - **它背后的命令**（脚本已封装）：`open "<SDK>/bin/ConnectIQ.app"` 起模拟器（监听 `:1234`，
   VM 屏幕暗着也行、注入时会点亮）→ `monkeydo bin/<name>.prg <device id>` 注入运行 →
   `osascript` 置前台 + `screencapture` 截图。
-- **monkeydo 行为**（实测）：成功也**零输出**、push 后**常驻不退出**——脚本已后台跑它、
-  注入后 kill（app 驻留 VM、kill 不影响）。**成败看截图，别看输出。**
+- **改了代码模拟器却还显示旧值 = 签名 key 不对**：模拟器按 `app id + 签名` 记账安装，
+  同 id 即使 bump version 也不覆盖；必须用 `developer_key`（同 VS Code）签名再 push 才会刷新。
+  临时排查可临时换全新 app id 强制加载，但日常就用 `developer_key`。
+- **monkeydo 行为**（实测）：成功通常**零输出**、push 后**常驻不退出**——脚本已后台跑它、
+  注入后 kill（app 驻留 VM、kill 不影响）；脚本会把输出落日志、遇错误关键字即 fail-fast 退出。
+  **最终成败仍以截图为准。**
 - **限制**：模拟器只跑 push 的 app / widget / 表盘。datafield 会以独立 app 形式跑
   （`onStart` / `getInitialView` / `compute` 都会执行，能渲染出字段），但没有宿主 activity、
   且 BLE 桥有 bug（`CIQQA-4692`，`onConnectedStateChanged` 不触发）——BLE 功能只能真机验。

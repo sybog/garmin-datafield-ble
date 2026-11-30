@@ -3,6 +3,9 @@ bin/
 *.prg
 *.prg.debug.xml
 gen/
+mir/
+internal-mir/
+external-mir/
 *.mir
 
 # 签名密钥

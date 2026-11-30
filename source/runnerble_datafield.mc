@@ -106,9 +106,21 @@ class RunnerField extends WatchUi.SimpleDataField {
             app.ble.writePacket(encode(info));
         }
         var hr = (info.currentHeartRate != null) ? info.currentHeartRate : 0;
-        var cad = (info.currentCadence != null) ? info.currentCadence : 0;
-        var pace = paceSec(info).toNumber();
-        return "H" + hr.format("%d") + " C" + cad.format("%d") + " P" + pace.format("%d");
+        var distKm = ((info.elapsedDistance != null) ? info.elapsedDistance.toNumber() : 0.0) / 1000.0;
+        var ms = (info.timerTime != null) ? info.timerTime : 0;
+        return "H" + hr.format("%d") + " D" + distKm.format("%.1f") + " T" + formatDuration(ms);
+    }
+
+    // 毫秒 -> "h:mm:ss"（不足一小时则 "m:ss"）
+    private function formatDuration(ms) {
+        var total = ms / 1000;          // 整数秒
+        var h = total / 3600;
+        var m = (total % 3600) / 60;
+        var s = total % 60;
+        if (h > 0) {
+            return h.format("%d") + ":" + m.format("%02d") + ":" + s.format("%02d");
+        }
+        return m.format("%d") + ":" + s.format("%02d");
     }
 
     private function paceSec(info) {
