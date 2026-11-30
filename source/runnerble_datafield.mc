@@ -19,13 +19,36 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
     public var device = null;   // BluetoothLowEnergy.Device or Null
     public var chr = null;      // BluetoothLowEnergy.Characteristic or Null
     public var connected = false;
+    private var diagCount = 0;
+    private var scanStartTime = 0;   // 上次启动扫描的时间戳(ms)
+    private const SCAN_RETRY_MS = 15000;  // 每15秒重启扫描
 
     function initialize() {
         BluetoothLowEnergy.BleDelegate.initialize();
+        // 注册 profile：告诉 BLE 栈监听我们的 service/characteristic，连接后自动发现
+        var profile = {
+            :uuid => BluetoothLowEnergy.stringToUuid(SVC_UUID),
+            :characteristics => [{
+                :uuid => BluetoothLowEnergy.stringToUuid(CHR_UUID),
+                :descriptors => []
+            }]
+        };
+        BluetoothLowEnergy.registerProfile(profile);
     }
 
     function startScan() {
         BluetoothLowEnergy.setScanState(BluetoothLowEnergy.SCAN_STATE_SCANNING);
+        scanStartTime = System.getTimer();
+    }
+
+    //! 由 compute() 每秒调用，检查是否需要重启扫描
+    function checkRescan() {
+        if (connected) { return; }
+        var now = System.getTimer();
+        if (now - scanStartTime > SCAN_RETRY_MS) {
+            System.println("ble: rescan");
+            startScan();
+        }
     }
 
     function onScanResults(results) {
@@ -34,10 +57,37 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
             if (r == null) { break; }
             var sr = r as BluetoothLowEnergy.ScanResult;
 
+            // 诊断：打印前几个扫描结果
+            if (diagCount < 5) {
+                diagCount += 1;
+                var dname = sr.getDeviceName();
+                var rssi = sr.getRssi();
+                System.println("ble: scan#" + diagCount.toNumber() + " name=" + dname + " rssi=" + rssi);
+            }
+
+            // 匹配条件：设备名 OR service UUID
+            var match = false;
             var name = sr.getDeviceName();
             if (name != null && (name as String).equals(ADV_NAME)) {
+                match = true;
+            }
+            if (!match) {
+                var uuidIter = sr.getServiceUuids();
+                if (uuidIter != null) {
+                    while (true) {
+                        var u = uuidIter.next();
+                        if (u == null) { break; }
+                        if (u.equals(BluetoothLowEnergy.stringToUuid(SVC_UUID))) {
+                            match = true;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if (match) {
                 BluetoothLowEnergy.setScanState(BluetoothLowEnergy.SCAN_STATE_OFF);
-                System.println("ble: match, pairing");
+                System.println("ble: match (" + (name != null ? name : "by uuid") + "), pairing");
                 device = BluetoothLowEnergy.pairDevice(sr);   // 触发连接
                 return;
             }
@@ -74,11 +124,17 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
         }
     }
 
+    //! 重试服务发现（由 compute 调用，处理异步发现延迟）
+    function retryDiscover() {
+        if (!connected || chr != null || device == null) { return; }
+        discover(device);
+    }
+
     // 把 payload 写到 iOS 的 characteristic（≤20 字节）
     function writePacket(bytes) {
         if (connected && chr != null) {
             try {
-                chr.requestWrite(bytes);
+                chr.requestWrite(bytes, { :writeType => BluetoothLowEnergy.WRITE_TYPE_DEFAULT });
             } catch (ex) {
                 System.println("ble: write failed: " + ex);
             }
@@ -97,18 +153,26 @@ class RunnerField extends WatchUi.SimpleDataField {
 
     function initialize() {
         SimpleDataField.initialize();
-        label = "BLE RUN";
+        label = "BLE";
     }
 
     function compute(info) {
         var app = Application.getApp() as RunnerBleApp;
         if (app != null && app.ble != null) {
+            app.ble.checkRescan();
+            app.ble.retryDiscover();
             app.ble.writePacket(encode(info));
+            // 连接后：显示设备名 + 数据
+            if (app.ble.connected) {
+                label = ADV_NAME;
+                var hr = (info.currentHeartRate != null) ? info.currentHeartRate : 0;
+                var distKm = ((info.elapsedDistance != null) ? info.elapsedDistance.toNumber() : 0.0) / 1000.0;
+                var ms = (info.timerTime != null) ? info.timerTime : 0;
+                return "H" + hr.format("%d") + " " + distKm.format("%.1f") + "km " + formatDuration(ms);
+            }
         }
-        var hr = (info.currentHeartRate != null) ? info.currentHeartRate : 0;
-        var distKm = ((info.elapsedDistance != null) ? info.elapsedDistance.toNumber() : 0.0) / 1000.0;
-        var ms = (info.timerTime != null) ? info.timerTime : 0;
-        return "H" + hr.format("%d") + " D" + distKm.format("%.1f") + " T" + formatDuration(ms);
+        // 未连接：显示扫描状态
+        return "scanning...";
     }
 
     // 毫秒 -> "h:mm:ss"（不足一小时则 "m:ss"）

@@ -1,0 +1,20 @@
+name: RunnerBleVerify
+options:
+  bundleIdPrefix: com.example
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  RunnerBleVerify:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.runnerbleverify
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: ""
+        INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: "需要蓝牙以接收手表数据"
+        TARGETED_DEVICE_FAMILY: "1,2"
