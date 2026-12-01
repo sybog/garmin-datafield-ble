@@ -1,9 +1,9 @@
 # Android 模拟器对端 —— 实施计划（分支 feature/android-emulator-peer）
 
 ## 目标
-用 **Android 模拟器 + BLEForEmulator** 当「手机侧 BLE peripheral」，替代现有 iOS/macOS 验证程序，
-让真 Garmin 手表(central)能连上并每秒写遥测，从而快速推进手表 datafield 的联调，
-不必再维护 iOS/macOS 那套验证 app。
+用 **Android 模拟器 + BLEForEmulator** 当「手机侧 BLE peripheral」，
+让真 Garmin 手表(central)能连上并每秒写遥测，从而快速推进手表 datafield 的联调。
+早期的 iOS/macOS 验证 app 已从仓库删除，这里就是唯一对端。
 
 ## 链路（本分支走的就是这条）
 ```
@@ -26,7 +26,7 @@ Android 模拟器里的对端 app (BLE peripheral)  ← 本分支要写的
   `6e400002-b5a3-f393-e0a9-e50e24dcca9e` `requestWrite` 14 字节（`WRITE_TYPE_DEFAULT`，带响应）。
 - **帧布局（magic "RUN1" = 52 55 4E 31，共 14 字节）**：
   `magic[4] + hr(1) + pace秒/公里 BE16(2) + cad rpm(1) + dist米 BE24(3) + time秒 BE24(3)`（详见根 README 表）。
-- **旧 `ios/` `macos/` 验证程序的 UUID(`7A1B...`) 已过时作废**，Android 一律以手表侧 NUS 为准。
+- **已删除的旧 iOS/macOS 验证程序用的 UUID(`7A1B...`) 作废**，Android 一律以手表侧 NUS 为准。
 - **BLEForEmulator Android 库 API（已读源码确认）**：
   - JitPack 依赖 `com.github.engelon:BLEForEmulator:v0.1.1`；minSdk 26；需 `INTERNET` 权限。
   - peripheral 流程：`BLEBridge().connect()` → 等 `BridgeEvent.BridgeReady` →
@@ -59,8 +59,8 @@ Android 模拟器里的对端 app (BLE peripheral)  ← 本分支要写的
 5. **验证桥真的通**：用 nRF Connect（另一台设备/或 mac 上工具）扫到 `GARMIN-PEER` + service `6E400001`，
    证明 Mac 真实 radio 在广播 NUS。
 6. **真机联调**：手表跑步活动加 `BLE RUN` datafield → 手表连上 → app 每秒刷新 HR/配速/步频/距离/时间 = 成功。
-7. 更新根 `README.md`：新增「Android 模拟器对端」链路，把 `ios/` `macos/` 标注为旧/过时。
+7. 更新根 `README.md`：新增「Android 模拟器对端」链路（`ios/` `macos/` 已删除）。
 
 ## 已知风险
 - BLEForEmulator 多一跳 TCP，时序敏感流程略异于真机（库自述），当快速反馈用，最终仍以真机为准。
-- 手表首次连上偶发 `service not found`（旧 iOS 也遇到），手表重连一次即可。
+- 手表首次连上偶发 `service not found`（旧 iOS 验证程序也遇到），手表重连一次即可。

@@ -7,13 +7,14 @@
 ## 角色与数据流
 
 ```
-[Enduro 2: CIQ DataField]  --BLE central-->  [iPhone: CBPeripheralManager]
-        每秒 requestWrite("RUN1" 帧, 14 字节)            didReceiveWrite 解析并显示
+[Enduro 2: CIQ DataField]  --BLE central-->  [手机对端: BLE peripheral]
+        每秒 requestWrite("RUN1" 帧, 14 字节)            收到写请求后解析并显示
 ```
 
 为什么是这个方向：CIQ 的 `BluetoothLowEnergy` 模块**只有 central 角色**（官方文档原话
 "functionality in the central role"），手表不能广播/当 peripheral，只能反过来——
-手机当 peripheral 被手表连。iOS 的 CoreBluetooth 做 peripheral 成熟稳定，比安卓/鸿蒙稳。
+手机当 peripheral 被手表连。手机侧对端现在走 Android 模拟器方案，见 `android/PLAN.md`
+（早期的 iOS / macOS 验证程序已完成使命，仓库里已删除）。
 
 ## ⚠️ device id：Enduro 2 = `fenix7x`
 
@@ -35,11 +36,13 @@ SDK Manager 里**没有独立的 Enduro 2 可装**，它归在 fenix7x 这个 pr
 
 ## 文件
 
-- `manifest.xml` / `monkey.jungle` / `resources/` / `source/*.mc`（`RunnerBleApp` / `RunnerField` / `BleCentralDelegate` / `BleProtocol`）—— 手表端 DataField
-- `ios/` —— iOS 验证 app（CoreBluetooth peripheral）
-- `dev.der` —— 本地签名 key（命令行 build 用；VS Code 插件会用自己的 key）
+- `manifest.xml` / `monkey.jungle` / `resources/` / `source/*.mc`（`RunnerBleApp` / `RunnerField` / `BleCentralDelegate` / `BleProtocol` / `Units`）—— 手表端 DataField
+- `test/BleProtocolTest.mc` —— 帧编码单测（`monkeyc -t` 构建）
+- `tools/run-in-simulator.sh` —— 注入 Connect IQ 模拟器并截图
+- `android/` —— 手机侧对端（BLE peripheral）与其实施计划
+- `developer_key` —— 本地签名 key（命令行 build 与 VS Code 插件共用，两者必须一致）
 
-## payload 帧编码：NUS RX + "RUN1" magic（手表 write，iOS 解析）
+## payload 帧编码：NUS RX + "RUN1" magic（手表 write，手机对端解析）
 
 传输走事实标准 **Nordic UART Service**：Service `6E400001-…`、RX(写) `6E400002-…`（central 写→peripheral，
 正好匹配「手表 central 写、手机 peripheral 收」的方向）。手表按**广播里的 Service UUID**发现手机（不再按设备名）。
@@ -66,25 +69,28 @@ SDK Manager 里**没有独立的 Enduro 2 可装**，它归在 fenix7x 这个 pr
 **命令行备选**（已验证可编译产出 `bin/runnerble.prg`）：
 ```sh
 SDK="/Users/zhongl/Library/Application Support/Garmin/ConnectIQ/Sdks/connectiq-sdk-mac-9.3.0-2026-10-20-95888f262"
-"$SDK/bin/monkeyc" -f monkey.jungle -o bin/runnerble.prg -d fenix7x -w -y dev.der
+"$SDK/bin/monkeyc" -f monkey.jungle -o bin/runnerble.prg -d fenix7x -w -y developer_key
 ```
 
 手表上：开始一个**跑步（running）活动** → 添加本 DataField（`BLE RUN`）→ 它会开始 BLE 扫描。
 
-## 手机端 build & 运行
+## 手机端（对端）build & 运行
 
-见 `ios/README.md`。要点：真机运行，开蓝牙；Info.plist 加 `NSBluetoothAlwaysUsageDescription`。
+见 `android/PLAN.md`：Android 模拟器里的对端 app 当 peripheral，BLE 无线电走 Mac 上的
+BLEForEmulator（监听 `:7877`）。要点：Mac 蓝牙打开、BLEForEmulator 在跑，模拟器里
+的对端 app 广播 NUS Service UUID。
 
 ## 成功判据
 
-iPhone 屏幕上每秒刷新一行 `HR / 配速 / 步频 / 距离 / 时间`，且随你跑步变化
+手机对端屏幕上每秒刷新一行 `HR / 配速 / 步频 / 距离 / 时间`，且随你跑步变化
 → 证明「手表读得到 + 连得上 + 写得出去」，本阶段验证通过。
 
 ## 已知坑
 
-1. **发现按 Service UUID，不按设备名**：手表从广播的 Service UUID 列表里匹配 NUS `6E400001-…`；
-   `GARMIN-VERIFY` 只是给人眼看的 local name，不参与寻址。
+1. **发现按 Service UUID，不按设备名**：手表只在广播的 Service UUID 列表里匹配 NUS `6E400001-…`；
+   对端的 local name 只给人眼看，不参与寻址（对端必须把这个 Service UUID 放进广播）。
 2. **别用模拟器验 BLE**：CIQ 模拟器做 BLE 要额外插 nRF52840 dongle，且 SDK 9.2 的模拟器 BLE 桥有已知 bug
    （`onConnectedStateChanged` 永不触发，CIQQA-4692）。BLE 一律真机验。
 3. **步频**：无步频传感器/未计算时 `currentCadence` 可能为 null，代码已兜底为 0。
-4. **首次连上 iOS 偶发 `service not found`**：iOS 侧 service 还没 `didAdd` 完就被连；手表端重连一次即可。
+4. **首次连上偶发 `service not found`**：对端的 service 还没注册完就被连上；手表端重连一次即可
+   （`retryDiscover()` 每秒会自己重试）。
