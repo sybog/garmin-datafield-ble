@@ -1,7 +1,6 @@
 import Toybox.Activity;
 import Toybox.Application;
 import Toybox.BluetoothLowEnergy;
-import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Math;
 import Toybox.System;
