@@ -123,7 +123,7 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
         } catch (ex instanceof Lang.InvalidValueException) {
             // Leave chr null so retryDiscover() tries again on the next compute().
             chr = null;
-            System.println("ble: discover failed: " + ex.getMessage());
+            System.println("ble: discover failed: " + ex);
         }
     }
 
@@ -142,7 +142,7 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
                 // The characteristic handle went stale; dropping it makes
                 // retryDiscover() fetch a fresh one on the next compute().
                 chr = null;
-                System.println("ble: write failed: " + ex.getMessage());
+                System.println("ble: write failed: " + ex);
             }
         }
     }
@@ -163,8 +163,10 @@ class RunnerField extends WatchUi.SimpleDataField {
     }
 
     function compute(info) {
-        var app = Application.getApp() as RunnerBleApp;
-        if (app != null && app.ble != null) {
+        // A data field can be hosted by any activity, so check the entry class at
+        // runtime instead of trusting an `as` cast (casts are compile-time only).
+        var app = Application.getApp();
+        if (app instanceof RunnerBleApp && app.ble != null) {
             app.ble.checkRescan();
             app.ble.retryDiscover();
             app.ble.writePacket(encode(info));
