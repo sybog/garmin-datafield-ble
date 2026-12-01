@@ -7,6 +7,9 @@
   会同时产出 `<name>.prg.debug.xml`。**签名 key 必须用项目根目录的 `developer_key`、与 VS Code 插件一致**——
   用别的 key（如旧的 `dev.der`）签名，模拟器会按 `app id+签名` 记账、判签名冲突而拒绝覆盖，
   屏幕会一直显示旧代码。
+- **`(:debug)` / `(:release)` 由 `-r` 切换**：不带 `-r` 就是 debug build，`(:debug)` 代码
+  （本项目即 `debugLog()` / `logScanResult()`）会进产物；加 `-r` 编译才整段剥掉。
+  实测判据：`strings bin/<name>.prg | grep 'ble: scan#'` 在 debug 产物里有、`-r` 产物里没有。
 
 ## Garmin Connect IQ：模拟器运行
 

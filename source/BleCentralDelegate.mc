@@ -12,6 +12,7 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
     private var _device as BluetoothLowEnergy.Device? = null;
     private var _chr as BluetoothLowEnergy.Characteristic? = null;
     private var _connected as Boolean = false;
+    (:debug)
     private var _diagCount as Number = 0;
     private var _scanStartTime as Number = 0;   // Timestamp (ms) of the last scan start.
 
@@ -56,7 +57,7 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
         if (_connected) { return; }
         var now = System.getTimer();
         if (now - _scanStartTime > BleProtocol.BLE_SCAN_RETRY_MS) {
-            System.println("ble: rescan");
+            debugLog("ble: rescan");
             startScan();
         }
     }
@@ -69,19 +70,13 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
             // so cast once the runtime check has passed.
             var sr = item as BluetoothLowEnergy.ScanResult;
 
-            // Diagnostic: dump the first few scan results.
-            if (_diagCount < 5) {
-                _diagCount += 1;
-                var dname = sr.getDeviceName();
-                var rssi = sr.getRssi();
-                System.println("ble: scan#" + _diagCount.toNumber() + " name=" + dname + " rssi=" + rssi);
-            }
+            logScanResult(sr);
 
             // Filter on the advertised service UUID; the device name takes no
             // part in addressing.
             if (matchesService(sr)) {
                 BluetoothLowEnergy.setScanState(BluetoothLowEnergy.SCAN_STATE_OFF);
-                System.println("ble: match by service uuid, pairing");
+                debugLog("ble: match by service uuid, pairing");
                 _device = BluetoothLowEnergy.pairDevice(sr);   // Pairing starts the connection.
                 return;
             }
@@ -107,12 +102,12 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
     function onConnectedStateChanged(device as BluetoothLowEnergy.Device, state as BluetoothLowEnergy.ConnectionState) as Void {
         if (state == BluetoothLowEnergy.CONNECTION_STATE_CONNECTED) {
             _connected = true;
-            System.println("ble: connected");
+            debugLog("ble: connected");
             discover(device);
         } else {
             _connected = false;
             _chr = null;
-            System.println("ble: disconnected");
+            debugLog("ble: disconnected");
         }
     }
 
@@ -121,14 +116,14 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
             var svc = device.getService(BluetoothLowEnergy.stringToUuid(BleProtocol.NUS_SVC_UUID));
             if (svc != null) {
                 _chr = svc.getCharacteristic(BluetoothLowEnergy.stringToUuid(BleProtocol.NUS_RX_UUID));
-                System.println("ble: char found=" + (_chr != null));
+                debugLog("ble: char found=" + (_chr != null));
             } else {
-                System.println("ble: service not found");
+                debugLog("ble: service not found");
             }
         } catch (ex instanceof BluetoothLowEnergy.InvalidRequestException) {
             // Leave _chr null so retryDiscover() tries again on the next compute().
             _chr = null;
-            System.println("ble: discover failed: " + ex);
+            debugLog("ble: discover failed: " + ex);
         }
     }
 
@@ -151,8 +146,32 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
                 // The characteristic handle went stale; dropping it makes
                 // retryDiscover() fetch a fresh one on the next compute().
                 _chr = null;
-                System.println("ble: write failed: " + ex);
+                debugLog("ble: write failed: " + ex);
             }
         }
+    }
+
+    //! Print a diagnostic line. The compiler strips this pair from release
+    //! builds, so nothing here ships to the watch.
+    (:debug)
+    private function debugLog(message as String) as Void {
+        System.println(message);
+    }
+
+    (:release)
+    private function debugLog(message as String) as Void {
+    }
+
+    //! Dump the first few scan results. The counter lives inside the debug
+    //! variant, because call arguments are still evaluated in release builds.
+    (:debug)
+    private function logScanResult(sr as BluetoothLowEnergy.ScanResult) as Void {
+        if (_diagCount >= 5) { return; }
+        _diagCount += 1;
+        System.println("ble: scan#" + _diagCount + " name=" + sr.getDeviceName() + " rssi=" + sr.getRssi());
+    }
+
+    (:release)
+    private function logScanResult(sr as BluetoothLowEnergy.ScanResult) as Void {
     }
 }
