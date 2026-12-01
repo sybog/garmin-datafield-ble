@@ -7,8 +7,8 @@ import Toybox.System;
 // ---------------------------------------------------------------------------
 class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
 
-    private var _device = null;   // BluetoothLowEnergy.Device or Null
-    private var _chr = null;      // BluetoothLowEnergy.Characteristic or Null
+    private var _device as BluetoothLowEnergy.Device? = null;
+    private var _chr as BluetoothLowEnergy.Characteristic? = null;
     private var _connected = false;
     private var _diagCount = 0;
     private var _scanStartTime = 0;   // 上次启动扫描的时间戳(ms)
@@ -26,7 +26,7 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
         BluetoothLowEnergy.registerProfile(profile);
     }
 
-    function startScan() {
+    function startScan() as Void {
         BluetoothLowEnergy.setScanState(BluetoothLowEnergy.SCAN_STATE_SCANNING);
         _scanStartTime = System.getTimer();
     }
@@ -47,7 +47,7 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
     }
 
     //! 由 compute() 每秒调用，检查是否需要重启扫描
-    function checkRescan() {
+    function checkRescan() as Void {
         if (_connected) { return; }
         var now = System.getTimer();
         if (now - _scanStartTime > BleProtocol.BLE_SCAN_RETRY_MS) {
@@ -56,9 +56,9 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
         }
     }
 
-    function onScanResults(results) {
+    function onScanResults(scanResults as BluetoothLowEnergy.Iterator) as Void {
         while (true) {
-            var r = results.next();
+            var r = scanResults.next();
             if (r == null) { break; }
             var sr = r as BluetoothLowEnergy.ScanResult;
 
@@ -81,9 +81,10 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
     }
 
     //! 广播里携带目标 Service UUID 即匹配
-    private function matchesService(sr) {
+    private function matchesService(sr as BluetoothLowEnergy.ScanResult) as Boolean {
+        // getServiceUuids() yields an empty iterator, never null, when no
+        // service UUIDs were advertised.
         var uuidIter = sr.getServiceUuids();
-        if (uuidIter == null) { return false; }
         var target = BluetoothLowEnergy.stringToUuid(BleProtocol.NUS_SVC_UUID);
         while (true) {
             var u = uuidIter.next();
@@ -93,15 +94,15 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
         return false;
     }
 
-    function onScanStateChange(state, status) {
+    function onScanStateChange(scanState as BluetoothLowEnergy.ScanState, status as BluetoothLowEnergy.Status) as Void {
         // 诊断用
     }
 
-    function onConnectedStateChanged(dev, state) {
+    function onConnectedStateChanged(device as BluetoothLowEnergy.Device, state as BluetoothLowEnergy.ConnectionState) as Void {
         if (state == BluetoothLowEnergy.CONNECTION_STATE_CONNECTED) {
             _connected = true;
             System.println("ble: connected");
-            discover(dev);
+            discover(device);
         } else {
             _connected = false;
             _chr = null;
@@ -109,9 +110,9 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
         }
     }
 
-    private function discover(dev) {
+    private function discover(device as BluetoothLowEnergy.Device) as Void {
         try {
-            var svc = dev.getService(BluetoothLowEnergy.stringToUuid(BleProtocol.NUS_SVC_UUID));
+            var svc = device.getService(BluetoothLowEnergy.stringToUuid(BleProtocol.NUS_SVC_UUID));
             if (svc != null) {
                 _chr = svc.getCharacteristic(BluetoothLowEnergy.stringToUuid(BleProtocol.NUS_RX_UUID));
                 System.println("ble: char found=" + (_chr != null));
@@ -126,13 +127,13 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
     }
 
     //! 重试服务发现（由 compute 调用，处理异步发现延迟）
-    function retryDiscover() {
+    function retryDiscover() as Void {
         if (!_connected || _chr != null || _device == null) { return; }
         discover(_device);
     }
 
     // 把 payload 写到 iOS 的 characteristic（≤20 字节）
-    function writePacket(bytes) {
+    function writePacket(bytes as ByteArray) as Void {
         if (_connected && _chr != null) {
             try {
                 _chr.requestWrite(bytes, { :writeType => BluetoothLowEnergy.WRITE_TYPE_DEFAULT });
@@ -145,7 +146,7 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
         }
     }
 
-    function onCharacteristicWrite(characteristic, status) {
+    function onCharacteristicWrite(characteristic as BluetoothLowEnergy.Characteristic, status as BluetoothLowEnergy.Status) as Void {
         // 可选：确认写成功
     }
 }

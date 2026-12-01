@@ -1,4 +1,7 @@
+import Toybox.Activity;
 import Toybox.Application;
+import Toybox.Time;
+import Toybox.Lang;
 import Toybox.Math;
 import Toybox.WatchUi;
 
@@ -12,7 +15,7 @@ class RunnerField extends WatchUi.SimpleDataField {
         label = "BLE";
     }
 
-    function compute(info) {
+    function compute(info as Activity.Info) as Lang.Numeric or Time.Duration or Lang.String or Null {
         // A data field can be hosted by any activity, so check the entry class at
         // runtime instead of trusting an `as` cast (casts are compile-time only).
         var app = Application.getApp();
@@ -34,7 +37,7 @@ class RunnerField extends WatchUi.SimpleDataField {
     }
 
     // 毫秒 -> "h:mm:ss"（不足一小时则 "m:ss"）
-    private function formatDuration(ms) {
+    private function formatDuration(ms as Number) as String {
         var total = ms / 1000;          // 整数秒
         var h = total / 3600;
         var m = (total % 3600) / 60;
@@ -48,7 +51,7 @@ class RunnerField extends WatchUi.SimpleDataField {
     //! Whole seconds per kilometer; 0 when no speed is available.
     //! The frame carries an integer, so the Float is landed here instead of at
     //! the bit-shifting call site in encode().
-    private function paceSec(info) {
+    private function paceSec(info as Activity.Info) as Number {
         var sp = info.currentSpeed;
         if (sp != null && sp > 0.1) {
             return Math.round(1000.0 / sp);
@@ -57,7 +60,7 @@ class RunnerField extends WatchUi.SimpleDataField {
     }
 
     // 编 14 字节 ByteArray：magic "RUN1" + 5 指标（见 README 表）
-    private function encode(info) {
+    private function encode(info as Activity.Info) as ByteArray {
         var hr = (info.currentHeartRate != null) ? info.currentHeartRate : 0;
         var cad = (info.currentCadence != null) ? info.currentCadence : 0;            // rpm
         // The frame carries integers: Float meters become whole meters toward 0,
