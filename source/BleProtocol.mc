@@ -1,4 +1,6 @@
+import Toybox.Activity;
 import Toybox.Lang;
+import Toybox.Math;
 
 //! Wire constants shared by the BLE transport and the telemetry frame encoder.
 module BleProtocol {
@@ -23,4 +25,49 @@ module BleProtocol {
 
     // How many scan results the (:debug) scan dump prints.
     const DIAG_MAX_SCAN_RESULTS = 5;
+
+    //! Build the telemetry frame: RUN1 magic plus five metrics, 14 bytes big
+    //! endian (byte layout table in README).
+    //! The encoder takes plain numbers rather than Activity.Info, which cannot be
+    //! constructed outside an activity, so the frame layout stays unit testable.
+    //! @param hr Heart rate in beats per minute
+    //! @param pace Pace in seconds per kilometer
+    //! @param cadence Cadence in steps per minute
+    //! @param meters Distance in whole meters
+    //! @param seconds Elapsed time in whole seconds
+    //! @return The frame ready for BleCentralDelegate.writePacket()
+    function encodeFrame(
+        hr as Number,
+        pace as Number,
+        cadence as Number,
+        meters as Number,
+        seconds as Number
+    ) as ByteArray {
+        return [
+            RUN_MAGIC[0],
+            RUN_MAGIC[1],
+            RUN_MAGIC[2],
+            RUN_MAGIC[3],
+            hr & BYTE_MASK,
+            (pace >> 8) & BYTE_MASK,
+            pace & BYTE_MASK,
+            cadence & BYTE_MASK,
+            (meters >> 16) & BYTE_MASK,
+            (meters >> 8) & BYTE_MASK,
+            meters & BYTE_MASK,
+            (seconds >> 16) & BYTE_MASK,
+            (seconds >> 8) & BYTE_MASK,
+            seconds & BYTE_MASK
+        ]b;
+    }
+
+    //! Whole seconds per kilometer, rounded.
+    //! @param speed Current speed in meters per second, null when unavailable
+    //! @return Pace in seconds per kilometer, 0 when no usable speed is reported
+    function paceSeconds(speed as Float or Null) as Number {
+        if (speed != null && speed > PACE_MIN_SPEED_MPS) {
+            return Math.round(Units.METERS_PER_KM / speed).toNumber();
+        }
+        return 0;
+    }
 }
