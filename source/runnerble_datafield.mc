@@ -3,6 +3,7 @@ import Toybox.Application;
 import Toybox.BluetoothLowEnergy;
 import Toybox.Graphics;
 import Toybox.Lang;
+import Toybox.Math;
 import Toybox.System;
 import Toybox.WatchUi;
 
@@ -187,22 +188,26 @@ class RunnerField extends WatchUi.SimpleDataField {
         return m.format("%d") + ":" + s.format("%02d");
     }
 
+    //! Whole seconds per kilometer; 0 when no speed is available.
+    //! The frame carries an integer, so the Float is landed here instead of at
+    //! the bit-shifting call site in encode().
     private function paceSec(info) {
         var sp = info.currentSpeed;
         if (sp != null && sp > 0.1) {
-            return 1000.0 / sp;          // 秒/公里
+            return Math.round(1000.0 / sp);
         }
-        return 0.0;
+        return 0;
     }
 
     // 编 14 字节 ByteArray：magic "RUN1" + 5 指标（见 README 表）
     private function encode(info) {
         var hr = (info.currentHeartRate != null) ? info.currentHeartRate : 0;
         var cad = (info.currentCadence != null) ? info.currentCadence : 0;            // rpm
-        var dist = (info.elapsedDistance != null) ? info.elapsedDistance.toNumber() : 0;  // 米
-        var ms = (info.timerTime != null) ? info.timerTime : 0;
-        var time = (ms / 1000).toNumber();                                            // 秒
-        var pace = paceSec(info).toNumber();
+        // The frame carries integers: Float meters become whole meters toward 0,
+        // and all bit shifts below operate on Number only.
+        var dist = (info.elapsedDistance != null) ? info.elapsedDistance.toNumber() : 0;
+        var pace = paceSec(info);
+        var time = ((info.timerTime != null) ? info.timerTime : 0) / 1000;
 
         return [
             MAGIC[0], MAGIC[1], MAGIC[2], MAGIC[3],
