@@ -1,0 +1,3 @@
+[submodule ".agents/skills/monkeyc-style/style-guide"]
+	path = .agents/skills/monkeyc-style/style-guide
+	url = https://github.com/douglasr/monkeyc-style-guide
