@@ -20,7 +20,7 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
             :uuid => BluetoothLowEnergy.stringToUuid(BleProtocol.NUS_SVC_UUID),
             :characteristics => [{
                 :uuid => BluetoothLowEnergy.stringToUuid(BleProtocol.NUS_RX_UUID),
-                :descriptors => []
+                :descriptors => [] as Array<BluetoothLowEnergy.Uuid>
             }]
         };
         BluetoothLowEnergy.registerProfile(profile);
@@ -58,23 +58,22 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
 
     function onScanResults(scanResults as BluetoothLowEnergy.Iterator) as Void {
         while (true) {
-            var r = scanResults.next();
-            if (r == null) { break; }
-            var sr = r as BluetoothLowEnergy.ScanResult;
+            var item = scanResults.next();
+            if (!(item instanceof BluetoothLowEnergy.ScanResult)) { break; }
 
             // 诊断：打印前几个扫描结果
             if (_diagCount < 5) {
                 _diagCount += 1;
-                var dname = sr.getDeviceName();
-                var rssi = sr.getRssi();
+                var dname = item.getDeviceName();
+                var rssi = item.getRssi();
                 System.println("ble: scan#" + _diagCount.toNumber() + " name=" + dname + " rssi=" + rssi);
             }
 
             // 标准发现姿势：按广播里的 Service UUID 过滤（设备名不参与寻址）
-            if (matchesService(sr)) {
+            if (matchesService(item)) {
                 BluetoothLowEnergy.setScanState(BluetoothLowEnergy.SCAN_STATE_OFF);
                 System.println("ble: match by service uuid, pairing");
-                _device = BluetoothLowEnergy.pairDevice(sr);   // 触发连接
+                _device = BluetoothLowEnergy.pairDevice(item);   // 触发连接
                 return;
             }
         }
