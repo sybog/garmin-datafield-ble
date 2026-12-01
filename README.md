@@ -35,7 +35,7 @@ SDK Manager 里**没有独立的 Enduro 2 可装**，它归在 fenix7x 这个 pr
 
 ## 文件
 
-- `manifest.xml` / `monkey.jungle` / `resources/` / `source/runnerble_datafield.mc` —— 手表端 DataField
+- `manifest.xml` / `monkey.jungle` / `resources/` / `source/*.mc`（`RunnerBleApp` / `RunnerField` / `BleCentralDelegate` / `BleProtocol`）—— 手表端 DataField
 - `ios/` —— iOS 验证 app（CoreBluetooth peripheral）
 - `dev.der` —— 本地签名 key（命令行 build 用；VS Code 插件会用自己的 key）
 
