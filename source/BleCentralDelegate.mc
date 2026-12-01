@@ -96,10 +96,6 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
         return false;
     }
 
-    function onScanStateChange(scanState as BluetoothLowEnergy.ScanState, status as BluetoothLowEnergy.Status) as Void {
-        // 诊断用
-    }
-
     function onConnectedStateChanged(device as BluetoothLowEnergy.Device, state as BluetoothLowEnergy.ConnectionState) as Void {
         if (state == BluetoothLowEnergy.CONNECTION_STATE_CONNECTED) {
             _connected = true;
@@ -146,9 +142,5 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
                 System.println("ble: write failed: " + ex);
             }
         }
-    }
-
-    function onCharacteristicWrite(characteristic as BluetoothLowEnergy.Characteristic, status as BluetoothLowEnergy.Status) as Void {
-        // 可选：确认写成功
     }
 }
