@@ -1,17 +1,25 @@
+import Toybox.Activity;
 import Toybox.BluetoothLowEnergy;
 import Toybox.Lang;
 import Toybox.System;
 
 //! BLE central for the watch side.
 //!
-//! Owns the whole link lifecycle: scan, match by advertised service UUID, pair,
-//! then discover the NUS RX characteristic. Everything above it talks to the link
-//! through startScan()/checkRescan()/retryDiscover()/writePacket().
+//! Owns the whole link lifecycle: one scan window, pairing by advertised
+//! service UUID, service discovery, paced writes, and reconnect after a drop.
+//! Everything above it sees exactly one function: tick(info), which drives the
+//! link once per compute() and returns the current LinkStatus.State.
+
 class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
 
     private var _device as BluetoothLowEnergy.Device? = null;
     private var _chr as BluetoothLowEnergy.Characteristic? = null;
-    private var _connected as Boolean = false;
+    private var _state as Number = LinkStatus.STATE_SCANNING;
+    private var _deviceName as String = "";
+    // Timestamp (ms) when the current scan window closes; 0 = never opened yet.
+    private var _scanDeadlineMs as Number = 0;
+    private var _writePending as Boolean = false;
+
     // Parsed once in initialize(), which always runs before any other method:
     // stringToUuid() allocates, and matchesService() used to run it for every
     // advertisement the radio reported.
@@ -19,14 +27,23 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
     private var _svcUuid as BluetoothLowEnergy.Uuid;
     (:initialized)
     private var _rxUuid as BluetoothLowEnergy.Uuid;
+
+    // One cached State per kind: tick() never allocates, the connected one is
+    // rebuilt only when a link actually comes up.
+    private var _statusScanning as LinkStatus.State;
+    private var _statusConnected as LinkStatus.State;
+    private var _statusTimeout as LinkStatus.State;
+
     (:debug)
     private var _diagCount as Number = 0;
-    private var _scanStartTime as Number = 0;   // Timestamp (ms) of the last scan start.
 
     function initialize() {
         BluetoothLowEnergy.BleDelegate.initialize();
         _svcUuid = BluetoothLowEnergy.stringToUuid(BleProtocol.NUS_SVC_UUID);
         _rxUuid = BluetoothLowEnergy.stringToUuid(BleProtocol.NUS_RX_UUID);
+        _statusScanning = new LinkStatus.State(LinkStatus.STATE_SCANNING, "");
+        _statusTimeout = new LinkStatus.State(LinkStatus.STATE_TIMEOUT, "");
+        _statusConnected = new LinkStatus.State(LinkStatus.STATE_CONNECTED, "");
         // Registering the profile tells the BLE stack to watch our service and
         // characteristic and discover them automatically on connect.
         var profile = {
@@ -36,18 +53,57 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
                 :descriptors => [] as Array<BluetoothLowEnergy.Uuid>
             }]
         };
-        BluetoothLowEnergy.registerProfile(profile);
+        // CIQ caps registrations at 3 and offers no unregisterProfile(), so a
+        // stale registration from a prior run can make this throw. Letting it
+        // propagate kills the whole app (and, on the simulator, the VM); degrade
+        // to a link that never connects instead — tick() then reports scanning,
+        // then timeout, and the watch keeps running.
+        try {
+            BluetoothLowEnergy.registerProfile(profile);
+        } catch (ex instanceof BluetoothLowEnergy.ProfileRegistrationException) {
+            debugLog("ble: profile registration failed: " + ex);
+        }
     }
 
-    function startScan() as Void {
-        BluetoothLowEnergy.setScanState(BluetoothLowEnergy.SCAN_STATE_SCANNING);
-        _scanStartTime = System.getTimer();
-    }
+    //! Drive the link and report where it stands. Call once per second, from
+    //! compute() — the only clock a data field gets (Toybox.Timer is not
+    //! available to this app type).
+    //!
+    //! A connected tick packs the raw Activity.Info metrics into one RUN2 frame
+    //! and writes it, unless a write is still in flight. A dropped link is
+    //! absorbed here: the UI never sees a "disconnected" state, it just falls
+    //! back to SCANNING while one fresh window is open.
+    //!
+    //! @param info The current activity metrics, straight from compute()
+    //! @return The cached state object for the current link state
+    function tick(info as Activity.Info) as LinkStatus.State {
+        if (_scanDeadlineMs == 0) {
+            startScan(); // first tick opens the cold-start window
+        }
+        if (_state == LinkStatus.STATE_TIMEOUT) {
+            return _statusTimeout;
+        }
+        if (_state == LinkStatus.STATE_SCANNING) {
+            // getTimer() wraps; the subtraction stays correct across the wrap.
+            if (System.getTimer() - _scanDeadlineMs > 0) {
+                return openTimeout();
+            }
+            return _statusScanning;
+        }
 
-    //! True once the link to the phone is up.
-    //! @return Whether the characteristic is ready to accept writes
-    function isConnected() as Boolean {
-        return _connected;
+        retryDiscover();
+        if (_chr != null && !_writePending) {
+            writePacket(
+                BleProtocol.encodeFrame(
+                    info.currentHeartRate,
+                    info.currentSpeed,
+                    info.currentCadence,
+                    info.elapsedDistance,
+                    info.timerTime
+                )
+            );
+        }
+        return _statusConnected;
     }
 
     //! Unpair and forget the link. Called from AppBase.onStop().
@@ -56,19 +112,26 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
             BluetoothLowEnergy.unpairDevice(_device);
             _device = null;
         }
-        _connected = false;
+        _state = LinkStatus.STATE_TIMEOUT;
         _chr = null;
+        _writePending = false;
     }
 
-    //! Restart the scan if it has gone quiet.
-    //! Called once per second by compute(); a no-op while connected.
-    function checkRescan() as Void {
-        if (_connected) { return; }
-        var now = System.getTimer();
-        if (now - _scanStartTime > BleProtocol.BLE_SCAN_RETRY_MS) {
-            debugLog("ble: rescan");
-            startScan();
-        }
+    //! Open one scan window: radio on, deadline set, state SCANNING. Used for
+    //! the cold start and for the single reconnect after a drop — same window,
+    //! same timeout rule (battery first).
+    private function startScan() as Void {
+        BluetoothLowEnergy.setScanState(BluetoothLowEnergy.SCAN_STATE_SCANNING);
+        _scanDeadlineMs = System.getTimer() + BleProtocol.BLE_SCAN_WINDOW_MS;
+        _state = LinkStatus.STATE_SCANNING;
+    }
+
+    //! Close the door on scanning for good: radio off, terminal state.
+    private function openTimeout() as LinkStatus.State {
+        debugLog("ble: scan window closed, stopping");
+        BluetoothLowEnergy.setScanState(BluetoothLowEnergy.SCAN_STATE_OFF);
+        _state = LinkStatus.STATE_TIMEOUT;
+        return _statusTimeout;
     }
 
     function onScanResults(scanResults as BluetoothLowEnergy.Iterator) as Void {
@@ -86,7 +149,10 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
             if (matchesService(sr)) {
                 BluetoothLowEnergy.setScanState(BluetoothLowEnergy.SCAN_STATE_OFF);
                 debugLog("ble: match by service uuid, pairing");
-                _device = BluetoothLowEnergy.pairDevice(sr);   // Pairing starts the connection.
+                // The advertised name is the one UI-facing piece of data this
+                // layer hands up; empty here falls back at display time.
+                _deviceName = orEmpty(sr.getDeviceName());
+                _device = BluetoothLowEnergy.pairDevice(sr); // Pairing starts the connection.
                 return;
             }
         }
@@ -112,13 +178,24 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
         state as BluetoothLowEnergy.ConnectionState
     ) as Void {
         if (state == BluetoothLowEnergy.CONNECTION_STATE_CONNECTED) {
-            _connected = true;
+            _device = device;
+            if (_deviceName.length() == 0) {
+                // Some stacks report no advertised name; the GATT name is the
+                // second and last chance.
+                _deviceName = orEmpty(device.getName());
+            }
+            _statusConnected = new LinkStatus.State(LinkStatus.STATE_CONNECTED, _deviceName);
+            _state = LinkStatus.STATE_CONNECTED;
             debugLog("ble: connected");
             discover(device);
-        } else {
-            _connected = false;
+        } else if (_state == LinkStatus.STATE_CONNECTED) {
+            // Link dropped mid-activity. Reconnect silently: reopen one scan
+            // window under the cold-start rule; timing out again is terminal.
+            debugLog("ble: disconnected, rescanning");
+            _device = null;
             _chr = null;
-            debugLog("ble: disconnected");
+            _writePending = false;
+            startScan();
         }
     }
 
@@ -132,34 +209,53 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
                 debugLog("ble: service not found");
             }
         } catch (ex instanceof BluetoothLowEnergy.InvalidRequestException) {
-            // Leave _chr null so retryDiscover() tries again on the next compute().
+            // Leave _chr null so retryDiscover() tries again on the next tick.
             _chr = null;
             debugLog("ble: discover failed: " + ex);
         }
     }
 
-    //! Retry service discovery.
-    //! compute() calls this every second, because service discovery finishes after
-    //! onConnectedStateChanged() on some firmware.
-    function retryDiscover() as Void {
-        if (!_connected || _chr != null || _device == null) { return; }
+    //! Retry service discovery. tick() calls this every second, because service
+    //! discovery finishes after onConnectedStateChanged() on some firmware.
+    private function retryDiscover() as Void {
+        if (_state != LinkStatus.STATE_CONNECTED || _chr != null || _device == null) { return; }
         discover(_device);
     }
 
-    //! Write the payload to the phone's characteristic (20 bytes max).
-    //! Does nothing while the link is down.
-    //! @param bytes A frame built by RunnerField.encode()
-    function writePacket(bytes as ByteArray) as Void {
-        if (_connected && _chr != null) {
-            try {
-                _chr.requestWrite(bytes, { :writeType => BluetoothLowEnergy.WRITE_TYPE_DEFAULT });
-            } catch (ex instanceof BluetoothLowEnergy.InvalidRequestException) {
-                // The characteristic handle went stale; dropping it makes
-                // retryDiscover() fetch a fresh one on the next compute().
-                _chr = null;
-                debugLog("ble: write failed: " + ex);
-            }
+    //! Write one RUN2 frame to the phone's RX characteristic.
+    //!
+    //! Exactly one write may be in flight: calling requestWrite() again before
+    //! onCharacteristicWrite() fires throws InvalidRequestException (measured
+    //! in the field, docs/research/ble-mtu-limits.md §B2). While a write is
+    //! pending, tick() drops the frame instead of queueing — a stale telemetry
+    //! second is worthless, the next tick carries fresher data.
+    private function writePacket(bytes as ByteArray) as Void {
+        if (_chr == null) { return; }
+        try {
+            _chr.requestWrite(bytes, { :writeType => BluetoothLowEnergy.WRITE_TYPE_DEFAULT });
+            _writePending = true;
+        } catch (ex instanceof BluetoothLowEnergy.InvalidRequestException) {
+            // The characteristic handle went stale; dropping it makes
+            // retryDiscover() fetch a fresh one on the next tick.
+            _chr = null;
+            debugLog("ble: write failed: " + ex);
         }
+    }
+
+    //! Completion of a requestWrite(): the link is ready for the next frame.
+    function onCharacteristicWrite(
+        characteristic as BluetoothLowEnergy.Characteristic,
+        status as BluetoothLowEnergy.Status
+    ) as Void {
+        _writePending = false;
+    }
+
+    //! A possibly-null name landed as an empty string.
+    //! @param value The advertised or GATT name, null when nothing was reported
+    //! @return The name, "" when null
+    private function orEmpty(value as Lang.String or Null) as String {
+        if (value == null) { return ""; }
+        return value;
     }
 
     //! Print a diagnostic line. The compiler strips this pair from release

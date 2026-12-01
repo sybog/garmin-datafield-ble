@@ -5,29 +5,29 @@ import Toybox.Lang;
 //! AppBase for the data field.
 //!
 //! A data field has no view of its own beyond compute(), so this class exists to
-//! hold the BLE delegate for the lifetime of the hosting activity.
+//! own the BLE delegate and hand the field a single tick function. The delegate
+//! lives exactly as long as the app: built in initialize(), closed in onStop().
 class RunnerBleApp extends Application.AppBase {
 
-    //! Link to the phone; created in onStart(), null before that.
-    var ble as BleCentralDelegate? = null;
+    //! Link to the phone; non-null from initialize() onward.
+    var ble as BleCentralDelegate;
 
     function initialize() {
         AppBase.initialize();
+        ble = new BleCentralDelegate();
     }
 
     function onStart(state as Dictionary?) as Void {
-        ble = new BleCentralDelegate();
         BluetoothLowEnergy.setDelegate(ble);
-        ble.startScan();
+        // The scan window opens on the first tick(): compute() is the only
+        // clock a data field gets, so the delegate paces itself from there.
     }
 
     function onStop(state as Dictionary?) as Void {
-        if (ble != null) {
-            ble.close();
-        }
+        ble.close();
     }
 
     function getInitialView() {
-        return [new RunnerField()];
+        return [new RunnerField(ble.method(:tick))];
     }
 }

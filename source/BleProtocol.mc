@@ -1,8 +1,7 @@
-import Toybox.Activity;
 import Toybox.Lang;
-import Toybox.Math;
 
-//! Wire constants shared by the BLE transport and the telemetry frame encoder.
+//! Wire constants and the raw telemetry frame encoder shared by the BLE
+//! transport and the phone-side peer.
 module BleProtocol {
 
     // Service and characteristics follow the de-facto standard Nordic UART
@@ -10,64 +9,133 @@ module BleProtocol {
     const NUS_SVC_UUID = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
     const NUS_RX_UUID = "6e400002-b5a3-f393-e0a9-e50e24dcca9e";
 
-    // Frame magic is ASCII "RUN1" (52 55 4E 31), readable straight from a hex dump.
-    // The trailing '1' welds the schema version into the magic: change the layout
-    // and the whole frame stops matching, so a receiver drops it instead of
-    // silently parsing fields at the wrong offsets.
-    const RUN_MAGIC = [0x52, 0x55, 0x4E, 0x31] as Array<Number>;
+    // Frame magic is ASCII "RUN2" (52 55 4E 32), readable straight from a hex
+    // dump. The trailing '2' welds the schema version into the magic: change
+    // the layout and the whole frame stops matching, so a receiver drops it
+    // instead of silently parsing fields at the wrong offsets.
+    const RUN_MAGIC = [0x52, 0x55, 0x4E, 0x32] as Array<Number>;
 
-    const BLE_SCAN_RETRY_MS = 15000;
-
-    // Below this speed the fix is noise, not running: pace is reported as 0.
-    const PACE_MIN_SPEED_MPS = 0.1;
+    // One scan window: no match before it closes means TIMEOUT, radio off,
+    // stop (silence saves battery). A link dropped after connect reopens the
+    // very same window once; timing out again is terminal for this activity.
+    const BLE_SCAN_WINDOW_MS = 15000;
 
     const BYTE_MASK = 0xFF;
+
+    // IEEE754 binary32 layout constants, used by float32Bits().
+    const EXP_BIAS = 127;
+    const MANTISSA_SCALE = 8388608.0; // 2^23
+    const MANTISSA_MASK = 0x7FFFFF;
+    const MAX_NORMAL_BITS = 0x7F7FFFFF; // saturate overflow here, sign kept
 
     // How many scan results the (:debug) scan dump prints.
     const DIAG_MAX_SCAN_RESULTS = 5;
 
-    //! Build the telemetry frame: RUN1 magic plus five metrics, 14 bytes big
-    //! endian (byte layout table in README).
-    //! The encoder takes plain numbers rather than Activity.Info, which cannot be
-    //! constructed outside an activity, so the frame layout stays unit testable.
-    //! @param hr Heart rate in beats per minute
-    //! @param pace Pace in seconds per kilometer
-    //! @param cadence Cadence in steps per minute
-    //! @param meters Distance in whole meters
-    //! @param seconds Elapsed time in whole seconds
-    //! @return The frame ready for BleCentralDelegate.writePacket()
+    //! Build the RUN2 telemetry frame, 18 bytes big endian (layout table in
+    //! README): magic 4 | hr u8 | cadence u8 | speed float32 | distance
+    //! float32 | timer u32 ms.
+    //!
+    //! Raw pass-through: the wire types mirror the source types exactly. The
+    //! Activity.Info integers (hr, cadence, timerTime) go as integers; the two
+    //! Float fields (currentSpeed m/s, elapsedDistance m) go as their exact
+    //! IEEE754 bit patterns. No derived metrics, no unit conversions, no
+    //! rounding — the phone interprets. Nulls land as 0.0 / 0 ("no data").
+    //!
+    //! 18 bytes fits the 20-byte requestWrite() hard cap every CIQ write faces
+    //! regardless of negotiated MTU (docs/research/ble-mtu-limits.md §A1);
+    //! the surplus 2 bytes are headroom for future fields, not slack.
+    //!
+    //! @param hr Heart rate in bpm, null when no sensor data
+    //! @param speed Current speed in m/s, null when unavailable
+    //! @param cadence Cadence in rpm, null when unavailable
+    //! @param meters Elapsed distance in meters, null when unavailable
+    //! @param timerMs Timer value in milliseconds, null when unavailable
+    //! @return The frame ready for Characteristic.requestWrite()
     function encodeFrame(
-        hr as Number,
-        pace as Number,
-        cadence as Number,
-        meters as Number,
-        seconds as Number
+        hr as Lang.Number or Null,
+        speed as Lang.Float or Null,
+        cadence as Lang.Number or Null,
+        meters as Lang.Float or Null,
+        timerMs as Lang.Number or Null
     ) as ByteArray {
+        var speedBits = float32Bits(orZeroFloat(speed));
+        var distBits = float32Bits(orZeroFloat(meters));
+        var timer = orZeroNumber(timerMs);
         return [
             RUN_MAGIC[0],
             RUN_MAGIC[1],
             RUN_MAGIC[2],
             RUN_MAGIC[3],
-            hr & BYTE_MASK,
-            (pace >> 8) & BYTE_MASK,
-            pace & BYTE_MASK,
-            cadence & BYTE_MASK,
-            (meters >> 16) & BYTE_MASK,
-            (meters >> 8) & BYTE_MASK,
-            meters & BYTE_MASK,
-            (seconds >> 16) & BYTE_MASK,
-            (seconds >> 8) & BYTE_MASK,
-            seconds & BYTE_MASK
+            orZeroNumber(hr) & BYTE_MASK,
+            orZeroNumber(cadence) & BYTE_MASK,
+            (speedBits >> 24) & BYTE_MASK,
+            (speedBits >> 16) & BYTE_MASK,
+            (speedBits >> 8) & BYTE_MASK,
+            speedBits & BYTE_MASK,
+            (distBits >> 24) & BYTE_MASK,
+            (distBits >> 16) & BYTE_MASK,
+            (distBits >> 8) & BYTE_MASK,
+            distBits & BYTE_MASK,
+            (timer >> 24) & BYTE_MASK,
+            (timer >> 16) & BYTE_MASK,
+            (timer >> 8) & BYTE_MASK,
+            timer & BYTE_MASK
         ]b;
     }
 
-    //! Whole seconds per kilometer, rounded.
-    //! @param speed Current speed in meters per second, null when unavailable
-    //! @return Pace in seconds per kilometer, 0 when no usable speed is reported
-    function paceSeconds(speed as Float or Null) as Number {
-        if (speed != null && speed > PACE_MIN_SPEED_MPS) {
-            return Math.round(Units.METERS_PER_KM / speed).toNumber();
+    //! The IEEE754 binary32 bit pattern of a Float, as a signed Number.
+    //!
+    //! Monkey C has no float-to-bits primitive, so the three fields are
+    //! extracted with exact operations only: scaling by powers of two never
+    //! rounds a normal float, and (v - 1.0) * 2^23 lands on an exact integer
+    //! because the significand of a binary32 fits in 24 bits. No log or pow,
+    //! so there is no rounding trap. The phone rebuilds the value with one
+    //! Float.fromBits() call.
+    //!
+    //! Domain: sports metrics, non-negative normals (0 handled). A subnormal
+    //! flushes to signed zero and an overflow saturates to max normal — neither
+    //! is reachable from Activity.Info in a real activity.
+    //!
+    //! @param value The Float to decompose
+    //! @return The 32-bit pattern (as a signed Number)
+    function float32Bits(value as Lang.Float) as Number {
+        if (value == 0.0) { return 0; }
+        var sign = 0;
+        var v = value;
+        if (v < 0.0) {
+            sign = 1;
+            v = v.abs();
         }
-        return 0;
+        // Normalize into [1, 2), tracking the exponent.
+        var e = 0;
+        while (v >= 2.0) {
+            v = v / 2.0;
+            e += 1;
+        }
+        while (v < 1.0) {
+            v = v * 2.0;
+            e -= 1;
+        }
+        var biased = e + EXP_BIAS;
+        if (biased >= 255) { return (sign << 31) | MAX_NORMAL_BITS; }
+        if (biased <= 0) { return sign << 31; }
+        var mantissa = ((v - 1.0) * MANTISSA_SCALE).toNumber();
+        return (sign << 31) | (biased << 23) | (mantissa & MANTISSA_MASK);
+    }
+
+    //! An Activity.Info number with its null collapsed to 0.
+    //! @param value A raw metric, null when the sensor has nothing
+    //! @return The value, 0 when null
+    function orZeroNumber(value as Lang.Number or Null) as Number {
+        if (value == null) { return 0; }
+        return value;
+    }
+
+    //! An Activity.Info float with its null collapsed to 0.0.
+    //! @param value A raw metric, null when the sensor has nothing
+    //! @return The value, 0.0 when null
+    function orZeroFloat(value as Lang.Float or Null) as Float {
+        if (value == null) { return 0.0; }
+        return value;
     }
 }

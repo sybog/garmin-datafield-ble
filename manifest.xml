@@ -6,7 +6,7 @@
         minSdkVersion="3.2.0"
         name="@Strings.AppName"
         type="datafield"
-        version="0.1.0">
+        version="0.2.0">
 
         <iq:products>
             <iq:product id="fenix7x"/>
