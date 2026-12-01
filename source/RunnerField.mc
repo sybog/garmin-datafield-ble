@@ -45,7 +45,8 @@ class RunnerField extends WatchUi.SimpleDataField {
         label = _idleLabel;
     }
 
-    function compute(info as Activity.Info) as Lang.Numeric or Time.Duration or Lang.String or Null {
+    function compute(info as Activity.Info)
+        as Lang.Numeric or Time.Duration or Lang.String or Null {
         // Activity.Info fields are nullable; copy them into locals so the type
         // checker can narrow the null checks below.
         var hrOpt = info.currentHeartRate;
@@ -122,7 +123,10 @@ class RunnerField extends WatchUi.SimpleDataField {
         if (msOpt != null) { time = msOpt / Units.MS_PER_SECOND; }
 
         return [
-            BleProtocol.RUN_MAGIC[0], BleProtocol.RUN_MAGIC[1], BleProtocol.RUN_MAGIC[2], BleProtocol.RUN_MAGIC[3],
+            BleProtocol.RUN_MAGIC[0],
+            BleProtocol.RUN_MAGIC[1],
+            BleProtocol.RUN_MAGIC[2],
+            BleProtocol.RUN_MAGIC[3],
             hr & BleProtocol.BYTE_MASK,
             (pace >> 8) & BleProtocol.BYTE_MASK,
             pace & BleProtocol.BYTE_MASK,

@@ -107,7 +107,10 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
         return false;
     }
 
-    function onConnectedStateChanged(device as BluetoothLowEnergy.Device, state as BluetoothLowEnergy.ConnectionState) as Void {
+    function onConnectedStateChanged(
+        device as BluetoothLowEnergy.Device,
+        state as BluetoothLowEnergy.ConnectionState
+    ) as Void {
         if (state == BluetoothLowEnergy.CONNECTION_STATE_CONNECTED) {
             _connected = true;
             debugLog("ble: connected");
@@ -176,7 +179,9 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
     private function logScanResult(sr as BluetoothLowEnergy.ScanResult) as Void {
         if (_diagCount >= BleProtocol.DIAG_MAX_SCAN_RESULTS) { return; }
         _diagCount += 1;
-        System.println("ble: scan#" + _diagCount + " name=" + sr.getDeviceName() + " rssi=" + sr.getRssi());
+        System.println(
+            "ble: scan#" + _diagCount + " name=" + sr.getDeviceName() + " rssi=" + sr.getRssi()
+        );
     }
 
     (:release)
