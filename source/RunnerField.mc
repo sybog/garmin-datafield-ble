@@ -5,8 +5,10 @@ import Toybox.Lang;
 import Toybox.Math;
 import Toybox.WatchUi;
 
-// Data field: compute() runs once a second, encoding five activity metrics for the
-// phone and rendering a summary for the watch.
+//! Data field that streams run metrics to the phone over BLE.
+//!
+//! compute() runs once a second: it drives the BLE lifecycle through the app's
+//! delegate, writes one encoded frame, and renders a short summary for the watch.
 class RunnerField extends WatchUi.SimpleDataField {
 
     function initialize() {
@@ -39,7 +41,9 @@ class RunnerField extends WatchUi.SimpleDataField {
         return "H" + hr.format("%d") + " " + (meters / 1000.0).format("%.1f") + "km " + formatDuration(ms);
     }
 
-    // Milliseconds to "h:mm:ss", or "m:ss" under an hour.
+    //! Format a duration as "h:mm:ss", or "m:ss" when under an hour.
+    //! @param ms Duration in milliseconds
+    //! @return The formatted duration, e.g. "1:05" or "1:02:05"
     private function formatDuration(ms as Number) as String {
         var total = ms / 1000;
         var h = total / 3600;
@@ -51,9 +55,10 @@ class RunnerField extends WatchUi.SimpleDataField {
         return m.format("%d") + ":" + s.format("%02d");
     }
 
-    //! Whole seconds per kilometer; 0 when no speed is available.
-    //! The frame carries an integer, so the Float is landed here instead of at
-    //! the bit-shifting call site in encode().
+    //! Whole seconds per kilometer; the frame carries an integer, so the Float is
+    //! landed here instead of at the bit-shifting call site in encode().
+    //! @param info Current activity metrics
+    //! @return Pace in seconds per kilometer, 0 when no speed is available
     private function paceSec(info as Activity.Info) as Number {
         var speed = info.currentSpeed;
         if (speed != null && speed > 0.1) {
@@ -62,7 +67,10 @@ class RunnerField extends WatchUi.SimpleDataField {
         return 0;
     }
 
-    // Build the 14 byte frame: "RUN1" magic plus five metrics (layout in README).
+    //! Build the telemetry frame: "RUN1" magic plus five metrics, 14 bytes big
+    //! endian (byte layout table in README).
+    //! @param info Current activity metrics, any field may be null
+    //! @return The frame ready for BleCentralDelegate.writePacket()
     private function encode(info as Activity.Info) as ByteArray {
         var hrOpt = info.currentHeartRate;
         var hr = 0;

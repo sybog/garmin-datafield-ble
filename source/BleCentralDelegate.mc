@@ -2,8 +2,11 @@ import Toybox.BluetoothLowEnergy;
 import Toybox.Lang;
 import Toybox.System;
 
-// BLE central delegate: scan -> match by service UUID -> pair -> discover the
-// characteristic once the link is up.
+//! BLE central for the watch side.
+//!
+//! Owns the whole link lifecycle: scan, match by advertised service UUID, pair,
+//! then discover the NUS RX characteristic. Everything above it talks to the link
+//! through startScan()/checkRescan()/retryDiscover()/writePacket().
 class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
 
     private var _device as BluetoothLowEnergy.Device? = null;
@@ -32,6 +35,7 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
     }
 
     //! True once the link to the phone is up.
+    //! @return Whether the characteristic is ready to accept writes
     function isConnected() as Boolean {
         return _connected;
     }
@@ -46,7 +50,8 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
         _chr = null;
     }
 
-    //! Restart the scan if it has gone quiet. Called once per second by compute().
+    //! Restart the scan if it has gone quiet.
+    //! Called once per second by compute(); a no-op while connected.
     function checkRescan() as Void {
         if (_connected) { return; }
         var now = System.getTimer();
@@ -83,7 +88,9 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
         }
     }
 
-    //! Match when the advertisement carries our service UUID.
+    //! True when the advertisement carries our service UUID.
+    //! @param sr A single scan result
+    //! @return Whether this advertisement comes from the phone app
     private function matchesService(sr as BluetoothLowEnergy.ScanResult) as Boolean {
         // getServiceUuids() yields an empty iterator, never null, when no
         // service UUIDs were advertised.
@@ -125,13 +132,17 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
         }
     }
 
-    //! Retry service discovery; compute() calls it while the stack catches up.
+    //! Retry service discovery.
+    //! compute() calls this every second, because service discovery finishes after
+    //! onConnectedStateChanged() on some firmware.
     function retryDiscover() as Void {
         if (!_connected || _chr != null || _device == null) { return; }
         discover(_device);
     }
 
-    // Write the payload to the phone's characteristic (20 bytes max).
+    //! Write the payload to the phone's characteristic (20 bytes max).
+    //! Does nothing while the link is down.
+    //! @param bytes A frame built by RunnerField.encode()
     function writePacket(bytes as ByteArray) as Void {
         if (_connected && _chr != null) {
             try {

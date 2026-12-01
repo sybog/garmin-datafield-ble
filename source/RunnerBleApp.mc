@@ -2,10 +2,14 @@ import Toybox.Application;
 import Toybox.BluetoothLowEnergy;
 import Toybox.Lang;
 
-// AppBase for the data field: owns the BLE delegate for the app lifetime.
+//! AppBase for the data field.
+//!
+//! A data field has no view of its own beyond compute(), so this class exists to
+//! hold the BLE delegate for the lifetime of the hosting activity.
 class RunnerBleApp extends Application.AppBase {
 
-    var ble as BleCentralDelegate? = null;   // Created in onStart().
+    //! Link to the phone; created in onStart(), null before that.
+    var ble as BleCentralDelegate? = null;
 
     function initialize() {
         AppBase.initialize();
