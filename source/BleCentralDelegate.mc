@@ -12,18 +12,27 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
     private var _device as BluetoothLowEnergy.Device? = null;
     private var _chr as BluetoothLowEnergy.Characteristic? = null;
     private var _connected as Boolean = false;
+    // Parsed once in initialize(), which always runs before any other method:
+    // stringToUuid() allocates, and matchesService() used to run it for every
+    // advertisement the radio reported.
+    (:initialized)
+    private var _svcUuid as BluetoothLowEnergy.Uuid;
+    (:initialized)
+    private var _rxUuid as BluetoothLowEnergy.Uuid;
     (:debug)
     private var _diagCount as Number = 0;
     private var _scanStartTime as Number = 0;   // Timestamp (ms) of the last scan start.
 
     function initialize() {
         BluetoothLowEnergy.BleDelegate.initialize();
+        _svcUuid = BluetoothLowEnergy.stringToUuid(BleProtocol.NUS_SVC_UUID);
+        _rxUuid = BluetoothLowEnergy.stringToUuid(BleProtocol.NUS_RX_UUID);
         // Registering the profile tells the BLE stack to watch our service and
         // characteristic and discover them automatically on connect.
         var profile = {
-            :uuid => BluetoothLowEnergy.stringToUuid(BleProtocol.NUS_SVC_UUID),
+            :uuid => _svcUuid,
             :characteristics => [{
-                :uuid => BluetoothLowEnergy.stringToUuid(BleProtocol.NUS_RX_UUID),
+                :uuid => _rxUuid,
                 :descriptors => [] as Array<BluetoothLowEnergy.Uuid>
             }]
         };
@@ -90,11 +99,10 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
         // getServiceUuids() yields an empty iterator, never null, when no
         // service UUIDs were advertised.
         var uuidIter = sr.getServiceUuids();
-        var target = BluetoothLowEnergy.stringToUuid(BleProtocol.NUS_SVC_UUID);
         while (true) {
             var u = uuidIter.next();
             if (u == null) { break; }
-            if (u.equals(target)) { return true; }
+            if (u.equals(_svcUuid)) { return true; }
         }
         return false;
     }
@@ -113,9 +121,9 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
 
     private function discover(device as BluetoothLowEnergy.Device) as Void {
         try {
-            var svc = device.getService(BluetoothLowEnergy.stringToUuid(BleProtocol.NUS_SVC_UUID));
+            var svc = device.getService(_svcUuid);
             if (svc != null) {
-                _chr = svc.getCharacteristic(BluetoothLowEnergy.stringToUuid(BleProtocol.NUS_RX_UUID));
+                _chr = svc.getCharacteristic(_rxUuid);
                 debugLog("ble: char found=" + (_chr != null));
             } else {
                 debugLog("ble: service not found");
