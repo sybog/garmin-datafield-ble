@@ -6,17 +6,6 @@ import Toybox.Math;
 import Toybox.System;
 import Toybox.WatchUi;
 
-// —— 与 iOS 端一致：采用事实标准 Nordic UART Service (NUS) ——
-// Service 6E400001-…  RX(central 写) 6E400002-…  TX(notify) 6E400003-…
-const SVC_UUID = "6e400001-b5a3-f393-e0a9-e50e24dcca9e"; // NUS Service
-const CHR_UUID = "6e400002-b5a3-f393-e0a9-e50e24dcca9e"; // NUS RX (central 写)
-
-// 载荷帧 Magic：ASCII "RUN1" = 52 55 4E 31
-//   · 十六进制 / nRF Connect 里直接读出 "RUN1"，一眼知是跑步遥测
-//   · 末位 '1' 把 schema 版本焊进 magic：改布局即改末位，
-//     接收端不认就整帧不匹配 —— 天然 Fail Fast，不会静默错位解析
-const MAGIC = [0x52, 0x55, 0x4E, 0x31]; // "RUN1"
-
 // ---------------------------------------------------------------------------
 // BLE central 委托：扫描 -> 匹配 -> pairDevice -> 连上后发现 characteristic
 // ---------------------------------------------------------------------------
@@ -27,15 +16,14 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
     public var connected = false;
     private var diagCount = 0;
     private var scanStartTime = 0;   // 上次启动扫描的时间戳(ms)
-    private const SCAN_RETRY_MS = 15000;  // 每15秒重启扫描
 
     function initialize() {
         BluetoothLowEnergy.BleDelegate.initialize();
         // 注册 profile：告诉 BLE 栈监听我们的 service/characteristic，连接后自动发现
         var profile = {
-            :uuid => BluetoothLowEnergy.stringToUuid(SVC_UUID),
+            :uuid => BluetoothLowEnergy.stringToUuid(BleProtocol.SVC_UUID),
             :characteristics => [{
-                :uuid => BluetoothLowEnergy.stringToUuid(CHR_UUID),
+                :uuid => BluetoothLowEnergy.stringToUuid(BleProtocol.CHR_UUID),
                 :descriptors => []
             }]
         };
@@ -51,7 +39,7 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
     function checkRescan() {
         if (connected) { return; }
         var now = System.getTimer();
-        if (now - scanStartTime > SCAN_RETRY_MS) {
+        if (now - scanStartTime > BleProtocol.SCAN_RETRY_MS) {
             System.println("ble: rescan");
             startScan();
         }
@@ -85,7 +73,7 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
     private function matchesService(sr) {
         var uuidIter = sr.getServiceUuids();
         if (uuidIter == null) { return false; }
-        var target = BluetoothLowEnergy.stringToUuid(SVC_UUID);
+        var target = BluetoothLowEnergy.stringToUuid(BleProtocol.SVC_UUID);
         while (true) {
             var u = uuidIter.next();
             if (u == null) { break; }
@@ -112,9 +100,9 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
 
     private function discover(dev) {
         try {
-            var svc = dev.getService(BluetoothLowEnergy.stringToUuid(SVC_UUID));
+            var svc = dev.getService(BluetoothLowEnergy.stringToUuid(BleProtocol.SVC_UUID));
             if (svc != null) {
-                chr = svc.getCharacteristic(BluetoothLowEnergy.stringToUuid(CHR_UUID));
+                chr = svc.getCharacteristic(BluetoothLowEnergy.stringToUuid(BleProtocol.CHR_UUID));
                 System.println("ble: char found=" + (chr != null));
             } else {
                 System.println("ble: service not found");
@@ -216,7 +204,7 @@ class RunnerField extends WatchUi.SimpleDataField {
         var time = ((info.timerTime != null) ? info.timerTime : 0) / 1000;
 
         return [
-            MAGIC[0], MAGIC[1], MAGIC[2], MAGIC[3],
+            BleProtocol.MAGIC[0], BleProtocol.MAGIC[1], BleProtocol.MAGIC[2], BleProtocol.MAGIC[3],
             hr & 0xFF,
             (pace >> 8) & 0xFF,
             pace & 0xFF,
