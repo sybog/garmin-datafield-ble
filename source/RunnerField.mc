@@ -57,9 +57,11 @@ class RunnerField extends WatchUi.SimpleDataField {
 
         ble.checkRescan();
         ble.retryDiscover();
-        ble.writePacket(encode(info));
         if (!ble.isConnected()) { return _scanningText; }
 
+        // Encode only when the frame can actually go out: writePacket() drops it
+        // while the link is down, and most seconds are spent before the first pair.
+        ble.writePacket(encode(info));
         label = _connectedLabel;
         var hr = 0;
         if (hrOpt != null) { hr = hrOpt; }
