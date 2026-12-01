@@ -2,20 +2,20 @@ import Toybox.BluetoothLowEnergy;
 import Toybox.Lang;
 import Toybox.System;
 
-// ---------------------------------------------------------------------------
-// BLE central 委托：扫描 -> 匹配 -> pairDevice -> 连上后发现 characteristic
-// ---------------------------------------------------------------------------
+// BLE central delegate: scan -> match by service UUID -> pair -> discover the
+// characteristic once the link is up.
 class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
 
     private var _device as BluetoothLowEnergy.Device? = null;
     private var _chr as BluetoothLowEnergy.Characteristic? = null;
     private var _connected as Boolean = false;
     private var _diagCount as Number = 0;
-    private var _scanStartTime as Number = 0;   // 上次启动扫描的时间戳(ms)
+    private var _scanStartTime as Number = 0;   // Timestamp (ms) of the last scan start.
 
     function initialize() {
         BluetoothLowEnergy.BleDelegate.initialize();
-        // 注册 profile：告诉 BLE 栈监听我们的 service/characteristic，连接后自动发现
+        // Registering the profile tells the BLE stack to watch our service and
+        // characteristic and discover them automatically on connect.
         var profile = {
             :uuid => BluetoothLowEnergy.stringToUuid(BleProtocol.NUS_SVC_UUID),
             :characteristics => [{
@@ -31,12 +31,12 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
         _scanStartTime = System.getTimer();
     }
 
-    //! 手表到手机的链路是否已建立
+    //! True once the link to the phone is up.
     function isConnected() as Boolean {
         return _connected;
     }
 
-    //! 取消配对并忘记链路，由 AppBase.onStop() 调用
+    //! Unpair and forget the link. Called from AppBase.onStop().
     function close() as Void {
         if (_device != null) {
             BluetoothLowEnergy.unpairDevice(_device);
@@ -46,7 +46,7 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
         _chr = null;
     }
 
-    //! 由 compute() 每秒调用，检查是否需要重启扫描
+    //! Restart the scan if it has gone quiet. Called once per second by compute().
     function checkRescan() as Void {
         if (_connected) { return; }
         var now = System.getTimer();
@@ -64,7 +64,7 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
             // so cast once the runtime check has passed.
             var sr = item as BluetoothLowEnergy.ScanResult;
 
-            // 诊断：打印前几个扫描结果
+            // Diagnostic: dump the first few scan results.
             if (_diagCount < 5) {
                 _diagCount += 1;
                 var dname = sr.getDeviceName();
@@ -72,17 +72,18 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
                 System.println("ble: scan#" + _diagCount.toNumber() + " name=" + dname + " rssi=" + rssi);
             }
 
-            // 标准发现姿势：按广播里的 Service UUID 过滤（设备名不参与寻址）
+            // Filter on the advertised service UUID; the device name takes no
+            // part in addressing.
             if (matchesService(sr)) {
                 BluetoothLowEnergy.setScanState(BluetoothLowEnergy.SCAN_STATE_OFF);
                 System.println("ble: match by service uuid, pairing");
-                _device = BluetoothLowEnergy.pairDevice(sr);   // 触发连接
+                _device = BluetoothLowEnergy.pairDevice(sr);   // Pairing starts the connection.
                 return;
             }
         }
     }
 
-    //! 广播里携带目标 Service UUID 即匹配
+    //! Match when the advertisement carries our service UUID.
     private function matchesService(sr as BluetoothLowEnergy.ScanResult) as Boolean {
         // getServiceUuids() yields an empty iterator, never null, when no
         // service UUIDs were advertised.
@@ -124,13 +125,13 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
         }
     }
 
-    //! 重试服务发现（由 compute 调用，处理异步发现延迟）
+    //! Retry service discovery; compute() calls it while the stack catches up.
     function retryDiscover() as Void {
         if (!_connected || _chr != null || _device == null) { return; }
         discover(_device);
     }
 
-    // 把 payload 写到 iOS 的 characteristic（≤20 字节）
+    // Write the payload to the phone's characteristic (20 bytes max).
     function writePacket(bytes as ByteArray) as Void {
         if (_connected && _chr != null) {
             try {

@@ -2,12 +2,10 @@ import Toybox.Application;
 import Toybox.BluetoothLowEnergy;
 import Toybox.Lang;
 
-// ---------------------------------------------------------------------------
-// DataField 的 AppBase：生命周期 + 持有 BLE delegate
-// ---------------------------------------------------------------------------
+// AppBase for the data field: owns the BLE delegate for the app lifetime.
 class RunnerBleApp extends Application.AppBase {
 
-    var ble as BleCentralDelegate? = null;
+    var ble as BleCentralDelegate? = null;   // Created in onStart().
 
     function initialize() {
         AppBase.initialize();

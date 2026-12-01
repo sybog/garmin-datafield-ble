@@ -5,9 +5,8 @@ import Toybox.Lang;
 import Toybox.Math;
 import Toybox.WatchUi;
 
-// ---------------------------------------------------------------------------
-// DataField 本体：每秒 compute(info) 被调用 -> 读 5 指标 -> write -> 显示
-// ---------------------------------------------------------------------------
+// Data field: compute() runs once a second, encoding five activity metrics for the
+// phone and rendering a summary for the watch.
 class RunnerField extends WatchUi.SimpleDataField {
 
     function initialize() {
@@ -16,8 +15,6 @@ class RunnerField extends WatchUi.SimpleDataField {
     }
 
     function compute(info as Activity.Info) as Lang.Numeric or Time.Duration or Lang.String or Null {
-        // A data field can be hosted by any activity, so check the entry class at
-        // runtime instead of trusting an `as` cast (casts are compile-time only).
         // Activity.Info fields are nullable; copy them into locals so the type
         // checker can narrow the null checks below.
         var hrOpt = info.currentHeartRate;
@@ -42,9 +39,9 @@ class RunnerField extends WatchUi.SimpleDataField {
         return "H" + hr.format("%d") + " " + (meters / 1000.0).format("%.1f") + "km " + formatDuration(ms);
     }
 
-    // 毫秒 -> "h:mm:ss"（不足一小时则 "m:ss"）
+    // Milliseconds to "h:mm:ss", or "m:ss" under an hour.
     private function formatDuration(ms as Number) as String {
-        var total = ms / 1000;          // 整数秒
+        var total = ms / 1000;
         var h = total / 3600;
         var m = (total % 3600) / 60;
         var s = total % 60;
@@ -65,7 +62,7 @@ class RunnerField extends WatchUi.SimpleDataField {
         return 0;
     }
 
-    // 编 14 字节 ByteArray：magic "RUN1" + 5 指标（见 README 表）
+    // Build the 14 byte frame: "RUN1" magic plus five metrics (layout in README).
     private function encode(info as Activity.Info) as ByteArray {
         var hrOpt = info.currentHeartRate;
         var hr = 0;
