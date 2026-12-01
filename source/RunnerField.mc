@@ -1,5 +1,6 @@
 import Toybox.Activity;
 import Toybox.Application;
+import Toybox.Lang;
 import Toybox.Time;
 import Toybox.Lang;
 import Toybox.Math;
@@ -11,9 +12,22 @@ import Toybox.WatchUi;
 //! delegate, writes one encoded frame, and renders a short summary for the watch.
 class RunnerField extends WatchUi.SimpleDataField {
 
+    // User facing text, loaded once: loadResource() is expensive and must not run
+    // inside compute(), which fires every second.
+    private var _idleLabel as String = "";
+    private var _connectedLabel as String = "";
+    private var _scanningText as String = "";
+    private var _heartRatePrefix as String = "";
+    private var _kilometersLabel as String = "";
+
     function initialize() {
         SimpleDataField.initialize();
-        label = "BLE";
+        _idleLabel = WatchUi.loadResource($.Rez.Strings.FieldLabelIdle) as String;
+        _connectedLabel = WatchUi.loadResource($.Rez.Strings.FieldLabelConnected) as String;
+        _scanningText = WatchUi.loadResource($.Rez.Strings.FieldScanning) as String;
+        _heartRatePrefix = WatchUi.loadResource($.Rez.Strings.FieldHeartRatePrefix) as String;
+        _kilometersLabel = WatchUi.loadResource($.Rez.Strings.UnitKilometers) as String;
+        label = _idleLabel;
     }
 
     function compute(info as Activity.Info) as Lang.Numeric or Time.Duration or Lang.String or Null {
@@ -24,21 +38,22 @@ class RunnerField extends WatchUi.SimpleDataField {
         var msOpt = info.timerTime;
         // A data field and its AppBase are one app, so getApp() is our own class.
         var ble = Application.getApp().ble;
-        if (ble == null) { return "scanning..."; }
+        if (ble == null) { return _scanningText; }
 
         ble.checkRescan();
         ble.retryDiscover();
         ble.writePacket(encode(info));
-        if (!ble.isConnected()) { return "scanning..."; }
+        if (!ble.isConnected()) { return _scanningText; }
 
-        label = "RUN";
+        label = _connectedLabel;
         var hr = 0;
         if (hrOpt != null) { hr = hrOpt; }
         var meters = 0.0;
         if (metersOpt != null) { meters = metersOpt; }
         var ms = 0;
         if (msOpt != null) { ms = msOpt; }
-        return "H" + hr.format("%d") + " " + (meters / 1000.0).format("%.1f") + "km " + formatDuration(ms);
+        return _heartRatePrefix + hr.format("%d") + " " + (meters / 1000.0).format("%.1f")
+            + _kilometersLabel + " " + formatDuration(ms);
     }
 
     //! Format a duration as "h:mm:ss", or "m:ss" when under an hour.
