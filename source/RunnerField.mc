@@ -1,8 +1,10 @@
 import Toybox.Activity;
 import Toybox.Application;
 import Toybox.Lang;
+import Toybox.System;
 import Toybox.Time;
 import Toybox.Lang;
+import Toybox.System;
 import Toybox.Math;
 import Toybox.WatchUi;
 
@@ -19,6 +21,9 @@ class RunnerField extends WatchUi.SimpleDataField {
     private var _scanningText as String = "";
     private var _heartRatePrefix as String = "";
     private var _kilometersLabel as String = "";
+    private var _milesLabel as String = "";
+    private var _distanceLabel as String = "";
+    private var _metersPerDistanceUnit as Float = Units.METERS_PER_KM;
 
     function initialize() {
         SimpleDataField.initialize();
@@ -27,6 +32,16 @@ class RunnerField extends WatchUi.SimpleDataField {
         _scanningText = WatchUi.loadResource($.Rez.Strings.FieldScanning) as String;
         _heartRatePrefix = WatchUi.loadResource($.Rez.Strings.FieldHeartRatePrefix) as String;
         _kilometersLabel = WatchUi.loadResource($.Rez.Strings.UnitKilometers) as String;
+        _milesLabel = WatchUi.loadResource($.Rez.Strings.UnitMiles) as String;
+        // Read the unit setting once: the field is rebuilt whenever the activity
+        // starts, and getDeviceSettings() allocates on every call.
+        if (System.getDeviceSettings().distanceUnits == System.UNIT_METRIC) {
+            _distanceLabel = _kilometersLabel;
+            _metersPerDistanceUnit = Units.METERS_PER_KM;
+        } else {
+            _distanceLabel = _milesLabel;
+            _metersPerDistanceUnit = Units.METERS_PER_MILE;
+        }
         label = _idleLabel;
     }
 
@@ -52,8 +67,9 @@ class RunnerField extends WatchUi.SimpleDataField {
         if (metersOpt != null) { meters = metersOpt; }
         var ms = 0;
         if (msOpt != null) { ms = msOpt; }
-        return _heartRatePrefix + hr.format("%d") + " " + (meters / 1000.0).format("%.1f")
-            + _kilometersLabel + " " + formatDuration(ms);
+        var distance = meters / _metersPerDistanceUnit;
+        return _heartRatePrefix + hr.format("%d") + " " + distance.format("%.1f")
+            + _distanceLabel + " " + formatDuration(ms);
     }
 
     //! Format a duration as "h:mm:ss", or "m:ss" when under an hour.

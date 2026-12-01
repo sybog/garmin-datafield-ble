@@ -5,4 +5,5 @@
     <string id="FieldScanning">scanning...</string>
     <string id="FieldHeartRatePrefix">H</string>
     <string id="UnitKilometers">km</string>
+    <string id="UnitMiles">mi</string>
 </resources>
