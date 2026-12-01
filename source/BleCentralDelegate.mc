@@ -166,7 +166,7 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
     //! variant, because call arguments are still evaluated in release builds.
     (:debug)
     private function logScanResult(sr as BluetoothLowEnergy.ScanResult) as Void {
-        if (_diagCount >= 5) { return; }
+        if (_diagCount >= BleProtocol.DIAG_MAX_SCAN_RESULTS) { return; }
         _diagCount += 1;
         System.println("ble: scan#" + _diagCount + " name=" + sr.getDeviceName() + " rssi=" + sr.getRssi());
     }

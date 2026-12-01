@@ -15,4 +15,12 @@ module BleProtocol {
     const RUN_MAGIC = [0x52, 0x55, 0x4E, 0x31] as Array<Number>;
 
     const BLE_SCAN_RETRY_MS = 15000;
+
+    // Below this speed the fix is noise, not running: pace is reported as 0.
+    const PACE_MIN_SPEED_MPS = 0.1;
+
+    const BYTE_MASK = 0xFF;
+
+    // How many scan results the (:debug) scan dump prints.
+    const DIAG_MAX_SCAN_RESULTS = 5;
 }

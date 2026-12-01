@@ -76,10 +76,10 @@ class RunnerField extends WatchUi.SimpleDataField {
     //! @param ms Duration in milliseconds
     //! @return The formatted duration, e.g. "1:05" or "1:02:05"
     private function formatDuration(ms as Number) as String {
-        var total = ms / 1000;
-        var h = total / 3600;
-        var m = (total % 3600) / 60;
-        var s = total % 60;
+        var total = ms / Units.MS_PER_SECOND;
+        var h = total / Units.SECONDS_PER_HOUR;
+        var m = (total % Units.SECONDS_PER_HOUR) / Units.SECONDS_PER_MINUTE;
+        var s = total % Units.SECONDS_PER_MINUTE;
         if (h > 0) {
             return h.format("%d") + ":" + m.format("%02d") + ":" + s.format("%02d");
         }
@@ -92,8 +92,8 @@ class RunnerField extends WatchUi.SimpleDataField {
     //! @return Pace in seconds per kilometer, 0 when no speed is available
     private function paceSec(info as Activity.Info) as Number {
         var speed = info.currentSpeed;
-        if (speed != null && speed > 0.1) {
-            return Math.round(1000.0 / speed).toNumber();
+        if (speed != null && speed > BleProtocol.PACE_MIN_SPEED_MPS) {
+            return Math.round(Units.METERS_PER_KM / speed).toNumber();
         }
         return 0;
     }
@@ -117,20 +117,20 @@ class RunnerField extends WatchUi.SimpleDataField {
         var pace = paceSec(info);
         var msOpt = info.timerTime;
         var time = 0;
-        if (msOpt != null) { time = msOpt / 1000; }
+        if (msOpt != null) { time = msOpt / Units.MS_PER_SECOND; }
 
         return [
             BleProtocol.RUN_MAGIC[0], BleProtocol.RUN_MAGIC[1], BleProtocol.RUN_MAGIC[2], BleProtocol.RUN_MAGIC[3],
-            hr & 0xFF,
-            (pace >> 8) & 0xFF,
-            pace & 0xFF,
-            cad & 0xFF,
-            (dist >> 16) & 0xFF,
-            (dist >> 8) & 0xFF,
-            dist & 0xFF,
-            (time >> 16) & 0xFF,
-            (time >> 8) & 0xFF,
-            time & 0xFF
+            hr & BleProtocol.BYTE_MASK,
+            (pace >> 8) & BleProtocol.BYTE_MASK,
+            pace & BleProtocol.BYTE_MASK,
+            cad & BleProtocol.BYTE_MASK,
+            (dist >> 16) & BleProtocol.BYTE_MASK,
+            (dist >> 8) & BleProtocol.BYTE_MASK,
+            dist & BleProtocol.BYTE_MASK,
+            (time >> 16) & BleProtocol.BYTE_MASK,
+            (time >> 8) & BleProtocol.BYTE_MASK,
+            time & BleProtocol.BYTE_MASK
         ]b;
     }
 }
