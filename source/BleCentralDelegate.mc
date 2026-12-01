@@ -10,8 +10,8 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
     public var device = null;   // BluetoothLowEnergy.Device or Null
     public var chr = null;      // BluetoothLowEnergy.Characteristic or Null
     public var connected = false;
-    private var diagCount = 0;
-    private var scanStartTime = 0;   // 上次启动扫描的时间戳(ms)
+    private var _diagCount = 0;
+    private var _scanStartTime = 0;   // 上次启动扫描的时间戳(ms)
 
     function initialize() {
         BluetoothLowEnergy.BleDelegate.initialize();
@@ -28,14 +28,14 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
 
     function startScan() {
         BluetoothLowEnergy.setScanState(BluetoothLowEnergy.SCAN_STATE_SCANNING);
-        scanStartTime = System.getTimer();
+        _scanStartTime = System.getTimer();
     }
 
     //! 由 compute() 每秒调用，检查是否需要重启扫描
     function checkRescan() {
         if (connected) { return; }
         var now = System.getTimer();
-        if (now - scanStartTime > BleProtocol.SCAN_RETRY_MS) {
+        if (now - _scanStartTime > BleProtocol.SCAN_RETRY_MS) {
             System.println("ble: rescan");
             startScan();
         }
@@ -48,11 +48,11 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
             var sr = r as BluetoothLowEnergy.ScanResult;
 
             // 诊断：打印前几个扫描结果
-            if (diagCount < 5) {
-                diagCount += 1;
+            if (_diagCount < 5) {
+                _diagCount += 1;
                 var dname = sr.getDeviceName();
                 var rssi = sr.getRssi();
-                System.println("ble: scan#" + diagCount.toNumber() + " name=" + dname + " rssi=" + rssi);
+                System.println("ble: scan#" + _diagCount.toNumber() + " name=" + dname + " rssi=" + rssi);
             }
 
             // 标准发现姿势：按广播里的 Service UUID 过滤（设备名不参与寻址）
