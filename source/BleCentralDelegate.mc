@@ -118,7 +118,7 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
             } else {
                 System.println("ble: service not found");
             }
-        } catch (ex instanceof Lang.InvalidValueException) {
+        } catch (ex instanceof BluetoothLowEnergy.InvalidRequestException) {
             // Leave _chr null so retryDiscover() tries again on the next compute().
             _chr = null;
             System.println("ble: discover failed: " + ex);
@@ -136,7 +136,7 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
         if (_connected && _chr != null) {
             try {
                 _chr.requestWrite(bytes, { :writeType => BluetoothLowEnergy.WRITE_TYPE_DEFAULT });
-            } catch (ex instanceof Lang.InvalidValueException) {
+            } catch (ex instanceof BluetoothLowEnergy.InvalidRequestException) {
                 // The characteristic handle went stale; dropping it makes
                 // retryDiscover() fetch a fresh one on the next compute().
                 _chr = null;
