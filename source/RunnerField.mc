@@ -21,7 +21,7 @@ class RunnerField extends WatchUi.SimpleDataField {
             app.ble.retryDiscover();
             app.ble.writePacket(encode(info));
             // 连接后：显示设备名 + 数据
-            if (app.ble.connected) {
+            if (app.ble.isConnected()) {
                 label = "RUN";
                 var hr = (info.currentHeartRate != null) ? info.currentHeartRate : 0;
                 var distKm = ((info.elapsedDistance != null) ? info.elapsedDistance.toNumber() : 0.0) / 1000.0;

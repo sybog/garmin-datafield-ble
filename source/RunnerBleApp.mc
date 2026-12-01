@@ -6,7 +6,7 @@ import Toybox.BluetoothLowEnergy;
 // ---------------------------------------------------------------------------
 class RunnerBleApp extends Application.AppBase {
 
-    public var ble = null;   // BleCentralDelegate
+    var ble = null;   // BleCentralDelegate，由 onStart() 创建
 
     function initialize() {
         AppBase.initialize();
@@ -19,8 +19,8 @@ class RunnerBleApp extends Application.AppBase {
     }
 
     function onStop(state) {
-        if (ble != null && ble.device != null) {
-            BluetoothLowEnergy.unpairDevice(ble.device);
+        if (ble != null) {
+            ble.close();
         }
     }
 

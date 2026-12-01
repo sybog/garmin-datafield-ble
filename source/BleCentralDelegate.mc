@@ -7,9 +7,9 @@ import Toybox.System;
 // ---------------------------------------------------------------------------
 class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
 
-    public var device = null;   // BluetoothLowEnergy.Device or Null
-    public var chr = null;      // BluetoothLowEnergy.Characteristic or Null
-    public var connected = false;
+    private var _device = null;   // BluetoothLowEnergy.Device or Null
+    private var _chr = null;      // BluetoothLowEnergy.Characteristic or Null
+    private var _connected = false;
     private var _diagCount = 0;
     private var _scanStartTime = 0;   // 上次启动扫描的时间戳(ms)
 
@@ -31,9 +31,24 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
         _scanStartTime = System.getTimer();
     }
 
+    //! 手表到手机的链路是否已建立
+    function isConnected() as Boolean {
+        return _connected;
+    }
+
+    //! 取消配对并忘记链路，由 AppBase.onStop() 调用
+    function close() as Void {
+        if (_device != null) {
+            BluetoothLowEnergy.unpairDevice(_device);
+            _device = null;
+        }
+        _connected = false;
+        _chr = null;
+    }
+
     //! 由 compute() 每秒调用，检查是否需要重启扫描
     function checkRescan() {
-        if (connected) { return; }
+        if (_connected) { return; }
         var now = System.getTimer();
         if (now - _scanStartTime > BleProtocol.SCAN_RETRY_MS) {
             System.println("ble: rescan");
@@ -59,7 +74,7 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
             if (matchesService(sr)) {
                 BluetoothLowEnergy.setScanState(BluetoothLowEnergy.SCAN_STATE_OFF);
                 System.println("ble: match by service uuid, pairing");
-                device = BluetoothLowEnergy.pairDevice(sr);   // 触发连接
+                _device = BluetoothLowEnergy.pairDevice(sr);   // 触发连接
                 return;
             }
         }
@@ -84,12 +99,12 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
 
     function onConnectedStateChanged(dev, state) {
         if (state == BluetoothLowEnergy.CONNECTION_STATE_CONNECTED) {
-            connected = true;
+            _connected = true;
             System.println("ble: connected");
             discover(dev);
         } else {
-            connected = false;
-            chr = null;
+            _connected = false;
+            _chr = null;
             System.println("ble: disconnected");
         }
     }
@@ -98,33 +113,33 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
         try {
             var svc = dev.getService(BluetoothLowEnergy.stringToUuid(BleProtocol.SVC_UUID));
             if (svc != null) {
-                chr = svc.getCharacteristic(BluetoothLowEnergy.stringToUuid(BleProtocol.CHR_UUID));
-                System.println("ble: char found=" + (chr != null));
+                _chr = svc.getCharacteristic(BluetoothLowEnergy.stringToUuid(BleProtocol.CHR_UUID));
+                System.println("ble: char found=" + (_chr != null));
             } else {
                 System.println("ble: service not found");
             }
         } catch (ex instanceof Lang.InvalidValueException) {
-            // Leave chr null so retryDiscover() tries again on the next compute().
-            chr = null;
+            // Leave _chr null so retryDiscover() tries again on the next compute().
+            _chr = null;
             System.println("ble: discover failed: " + ex);
         }
     }
 
     //! 重试服务发现（由 compute 调用，处理异步发现延迟）
     function retryDiscover() {
-        if (!connected || chr != null || device == null) { return; }
-        discover(device);
+        if (!_connected || _chr != null || _device == null) { return; }
+        discover(_device);
     }
 
     // 把 payload 写到 iOS 的 characteristic（≤20 字节）
     function writePacket(bytes) {
-        if (connected && chr != null) {
+        if (_connected && _chr != null) {
             try {
-                chr.requestWrite(bytes, { :writeType => BluetoothLowEnergy.WRITE_TYPE_DEFAULT });
+                _chr.requestWrite(bytes, { :writeType => BluetoothLowEnergy.WRITE_TYPE_DEFAULT });
             } catch (ex instanceof Lang.InvalidValueException) {
                 // The characteristic handle went stale; dropping it makes
                 // retryDiscover() fetch a fresh one on the next compute().
-                chr = null;
+                _chr = null;
                 System.println("ble: write failed: " + ex);
             }
         }
