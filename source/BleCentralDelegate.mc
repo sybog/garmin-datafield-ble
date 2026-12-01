@@ -17,9 +17,9 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
         BluetoothLowEnergy.BleDelegate.initialize();
         // 注册 profile：告诉 BLE 栈监听我们的 service/characteristic，连接后自动发现
         var profile = {
-            :uuid => BluetoothLowEnergy.stringToUuid(BleProtocol.SVC_UUID),
+            :uuid => BluetoothLowEnergy.stringToUuid(BleProtocol.NUS_SVC_UUID),
             :characteristics => [{
-                :uuid => BluetoothLowEnergy.stringToUuid(BleProtocol.CHR_UUID),
+                :uuid => BluetoothLowEnergy.stringToUuid(BleProtocol.NUS_RX_UUID),
                 :descriptors => []
             }]
         };
@@ -50,7 +50,7 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
     function checkRescan() {
         if (_connected) { return; }
         var now = System.getTimer();
-        if (now - _scanStartTime > BleProtocol.SCAN_RETRY_MS) {
+        if (now - _scanStartTime > BleProtocol.BLE_SCAN_RETRY_MS) {
             System.println("ble: rescan");
             startScan();
         }
@@ -84,7 +84,7 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
     private function matchesService(sr) {
         var uuidIter = sr.getServiceUuids();
         if (uuidIter == null) { return false; }
-        var target = BluetoothLowEnergy.stringToUuid(BleProtocol.SVC_UUID);
+        var target = BluetoothLowEnergy.stringToUuid(BleProtocol.NUS_SVC_UUID);
         while (true) {
             var u = uuidIter.next();
             if (u == null) { break; }
@@ -111,9 +111,9 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
 
     private function discover(dev) {
         try {
-            var svc = dev.getService(BluetoothLowEnergy.stringToUuid(BleProtocol.SVC_UUID));
+            var svc = dev.getService(BluetoothLowEnergy.stringToUuid(BleProtocol.NUS_SVC_UUID));
             if (svc != null) {
-                _chr = svc.getCharacteristic(BluetoothLowEnergy.stringToUuid(BleProtocol.CHR_UUID));
+                _chr = svc.getCharacteristic(BluetoothLowEnergy.stringToUuid(BleProtocol.NUS_RX_UUID));
                 System.println("ble: char found=" + (_chr != null));
             } else {
                 System.println("ble: service not found");

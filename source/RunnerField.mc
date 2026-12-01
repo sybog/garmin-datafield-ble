@@ -67,7 +67,7 @@ class RunnerField extends WatchUi.SimpleDataField {
         var time = ((info.timerTime != null) ? info.timerTime : 0) / 1000;
 
         return [
-            BleProtocol.MAGIC[0], BleProtocol.MAGIC[1], BleProtocol.MAGIC[2], BleProtocol.MAGIC[3],
+            BleProtocol.RUN_MAGIC[0], BleProtocol.RUN_MAGIC[1], BleProtocol.RUN_MAGIC[2], BleProtocol.RUN_MAGIC[3],
             hr & 0xFF,
             (pace >> 8) & 0xFF,
             pace & 0xFF,
