@@ -18,22 +18,28 @@ class RunnerField extends WatchUi.SimpleDataField {
     function compute(info as Activity.Info) as Lang.Numeric or Time.Duration or Lang.String or Null {
         // A data field can be hosted by any activity, so check the entry class at
         // runtime instead of trusting an `as` cast (casts are compile-time only).
-        var app = Application.getApp();
-        if (app instanceof RunnerBleApp && app.ble != null) {
-            app.ble.checkRescan();
-            app.ble.retryDiscover();
-            app.ble.writePacket(encode(info));
-            // 连接后：显示设备名 + 数据
-            if (app.ble.isConnected()) {
-                label = "RUN";
-                var hr = (info.currentHeartRate != null) ? info.currentHeartRate : 0;
-                var distKm = ((info.elapsedDistance != null) ? info.elapsedDistance.toNumber() : 0.0) / 1000.0;
-                var ms = (info.timerTime != null) ? info.timerTime : 0;
-                return "H" + hr.format("%d") + " " + distKm.format("%.1f") + "km " + formatDuration(ms);
-            }
-        }
-        // 未连接：显示扫描状态
-        return "scanning...";
+        // Activity.Info fields are nullable; copy them into locals so the type
+        // checker can narrow the null checks below.
+        var hrOpt = info.currentHeartRate;
+        var metersOpt = info.elapsedDistance;
+        var msOpt = info.timerTime;
+        // A data field and its AppBase are one app, so getApp() is our own class.
+        var ble = Application.getApp().ble;
+        if (ble == null) { return "scanning..."; }
+
+        ble.checkRescan();
+        ble.retryDiscover();
+        ble.writePacket(encode(info));
+        if (!ble.isConnected()) { return "scanning..."; }
+
+        label = "RUN";
+        var hr = 0;
+        if (hrOpt != null) { hr = hrOpt; }
+        var meters = 0.0;
+        if (metersOpt != null) { meters = metersOpt; }
+        var ms = 0;
+        if (msOpt != null) { ms = msOpt; }
+        return "H" + hr.format("%d") + " " + (meters / 1000.0).format("%.1f") + "km " + formatDuration(ms);
     }
 
     // 毫秒 -> "h:mm:ss"（不足一小时则 "m:ss"）
@@ -52,22 +58,30 @@ class RunnerField extends WatchUi.SimpleDataField {
     //! The frame carries an integer, so the Float is landed here instead of at
     //! the bit-shifting call site in encode().
     private function paceSec(info as Activity.Info) as Number {
-        var sp = info.currentSpeed;
-        if (sp != null && sp > 0.1) {
-            return Math.round(1000.0 / sp);
+        var speed = info.currentSpeed;
+        if (speed != null && speed > 0.1) {
+            return Math.round(1000.0 / speed).toNumber();
         }
         return 0;
     }
 
     // 编 14 字节 ByteArray：magic "RUN1" + 5 指标（见 README 表）
     private function encode(info as Activity.Info) as ByteArray {
-        var hr = (info.currentHeartRate != null) ? info.currentHeartRate : 0;
-        var cad = (info.currentCadence != null) ? info.currentCadence : 0;            // rpm
+        var hrOpt = info.currentHeartRate;
+        var hr = 0;
+        if (hrOpt != null) { hr = hrOpt; }
+        var cadOpt = info.currentCadence;
+        var cad = 0;
+        if (cadOpt != null) { cad = cadOpt; }
         // The frame carries integers: Float meters become whole meters toward 0,
         // and all bit shifts below operate on Number only.
-        var dist = (info.elapsedDistance != null) ? info.elapsedDistance.toNumber() : 0;
+        var metersOpt = info.elapsedDistance;
+        var dist = 0;
+        if (metersOpt != null) { dist = metersOpt.toNumber(); }
         var pace = paceSec(info);
-        var time = ((info.timerTime != null) ? info.timerTime : 0) / 1000;
+        var msOpt = info.timerTime;
+        var time = 0;
+        if (msOpt != null) { time = msOpt / 1000; }
 
         return [
             BleProtocol.RUN_MAGIC[0], BleProtocol.RUN_MAGIC[1], BleProtocol.RUN_MAGIC[2], BleProtocol.RUN_MAGIC[3],
