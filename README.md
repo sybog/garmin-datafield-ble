@@ -8,7 +8,7 @@
 
 ```
 [Enduro 2: CIQ DataField]  --BLE central-->  [手机对端: BLE peripheral]
-        每秒 requestWrite("RUN2" 原始帧, 18 字节)        收到写请求后解析并自行加工
+        每秒 requestWrite("R1" 帧, 10 字节)              收到写请求后解析并自行加工
 ```
 
 为什么是这个方向：CIQ 的 `BluetoothLowEnergy` 模块**只有 central 角色**（官方文档原话
@@ -73,28 +73,38 @@ SDK Manager 里**没有独立的 Enduro 2 可装**，它归在 fenix7x 这个 pr
 - `android/` —— 手机侧对端（BLE peripheral）与其实施计划
 - `developer_key` —— 本地签名 key（命令行 build 与 VS Code 插件共用，两者必须一致）
 
-## payload 帧编码：NUS RX + "RUN2" magic（手表 write，手机对端解析）
+## payload 帧编码：NUS RX + "R1" tag（手表 write，手机对端解析）
 
 传输走事实标准 **Nordic UART Service**：Service `6E400001-…`、RX(写) `6E400002-…`（central 写→peripheral，
 正好匹配「手表 central 写、手机 peripheral 收」的方向）。手表按**广播里的 Service UUID**发现手机（不再按设备名）。
-帧首 4 字节 magic 为 ASCII `"RUN2"`(`52 55 4E 32`)——十六进制里直接读出 "RUN2"，末位 `2` 把 schema
-版本焊进 magic：改布局就改末位，接收端不认即整帧丢弃，天然 Fail Fast。共 **18 字节**（≤20 硬上限，留 2B 给未来增补字段）。
 
-设计原则：**原始直传**——帧里只有 `Activity.Info` 原值，零派生指标（不算配速、不换单位），语义解释全归手机侧。
-两个 `Float` 字段（speed、distance）按其 **IEEE754 float32 位模式**逐字节大端直传（Monkey C 无 float→bits 原语，
-`float32Bits()` 用纯精确运算拆解，无 log/pow）；手机侧一行 `Float.fromBits()` 无损还原。整数字段原值，null 落 0。
-源单位已核官方 Activity.Info 文档：speed m/s、distance m、timerTime ms。
+帧首 2 字节 tag 为 ASCII `"R1"`(`52 31`)：**字母 = Activity profile，数字 = 布局版本**，十六进制里直接读得出。
+它一份工干三件事：多 Activity 的分派、版本闸门、**单位消歧**（同一个 cadence 字节在跑步是步频、在骑行是踏频）。
+共 **10 字节**（≤20 硬上限，剩 10B 给未来字段）。
 
-| 偏移 | 长度 | 含义 | 编码 | 源字段（Activity.Info） |
-|---|---|---|---|---|
-| 0-3 | 4 | magic `"RUN2"` (`52 55 4E 32`) | - | - |
-| 4 | 1 | 心率 hr | u8 bpm | currentHeartRate (bpm) |
-| 5 | 1 | 步频 cadence | u8 rpm | currentCadence (rpm) |
-| 6-9 | 4 | 速度 speed | **IEEE754 float32 大端** | currentSpeed (m/s) |
-| 10-13 | 4 | 距离 distance | **IEEE754 float32 大端** | elapsedDistance (m) |
-| 14-17 | 4 | 活动时间 timerTime | u32 大端 ms | timerTime (ms) |
+设计原则：**原始直传**——帧里只有 `Activity.Info` 原值，零派生指标（不算配速、不自己添字段），语义解释全归手机侧。
+量化字段按定死的刻度取整（`Math.round`），字节全**大端**。
 
-字段为 null 时该槽位写 0（float 即全零 = 0.0f）。u8 槽位超宽按低字节截断（单测锁定）。
+| 偏移 | 长度 | 含义 | 编码 | 源字段（Activity.Info） | null |
+|---|---|---|---|---|---|
+| 0-1 | 2 | tag `"R1"` (`52 31`) | - | - | - |
+| 2 | 1 | 心率 hr | u8 bpm | currentHeartRate (bpm) | `0xFF` |
+| 3 | 1 | 步频 cadence | u8 | currentCadence（SDK 口径 rpm；跑步即步频 spm） | `0xFF` |
+| 4-5 | 2 | 速度 speed | u16 大端，**0.01 m/s** | currentSpeed (m/s) ×100 取整 | `0xFFFF` |
+| 6-7 | 2 | 距离 distance | u16 大端，**m** | elapsedDistance (m) 取整 | `0xFFFF` |
+| 8-9 | 2 | 活动时间 timer | u16 大端，**s** | timerTime (ms) ÷1000 取整 | `0xFFFF` |
+
+### 三条协议规则（手机侧解析器照此实现）
+
+1. **tag 只追加，永不原地重定义**：布局变了升数字（`R1`→`R2`）。改偏移而不改数字，旧解析器会
+   **按旧偏移成功解析出鬼值**——这是能绕过 Fail Fast 的唯一路径。
+2. **长度断言与 tag 各挡一半**：`size() != 10` 整帧丢（挡“字段多了少了”），tag 不认整帧丢
+   （挡“长度没变但字段挪了位”）。手机侧对**未知 tag 要计数并显式报错**：单向链路没有 ack，
+   静默丢弃会让版本漂移永远看不见。
+3. **不设 len 字段**：ATT Write 是消息语义，每次交付完整值，不认识的 tag 直接丢即可，无需跳帧。
+
+哨兵占掉值域顶格：distance 与 timer **饱和在 65 534**（65.535 km / 18 h 12 m 15 s）而不会误报成 no data；
+u8 槽位超宽按低字节截断，所以 255 bpm / 255 spm 与 no data 同码（超出人体范围，单测钉住这个已知共码）。
 
 ### 写节奏与扫描策略（详见 `docs/research/`）
 
@@ -135,8 +145,8 @@ BLEForEmulator（监听 `:7877`）。要点：Mac 蓝牙打开、BLEForEmulator 
 
 ## 成功判据
 
-手机对端屏幕上每秒刷新一行 `HR / 速度 / 步频 / 距离 / 时间`（RUN2 原始帧解析），且随你跑步变化
-→ 证明「手表读得到 + 连得上 + 写得出去」，本阶段验证通过。**注意：手机侧解析器需同步升级到 RUN2（speed/distance 改 float32）。**
+手机对端屏幕上每秒刷新一行 `HR / 速度 / 步频 / 距离 / 时间`（R1 帧解析），且随你跑步变化
+→ 证明「手表读得到 + 连得上 + 写得出去」，本阶段验证通过。**注意：手机侧解析器按 RUN1 表实现（tag `R1`、10 字节、无 float）。**
 
 ## 已知坑
 
