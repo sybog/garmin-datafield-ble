@@ -2,13 +2,11 @@ import Toybox.Activity;
 import Toybox.BluetoothLowEnergy;
 import Toybox.Lang;
 import Toybox.System;
+import Toybox.WatchUi;
 
-//! BLE central for the watch side.
-//!
-//! Owns the whole link lifecycle: one scan window, pairing by advertised
-//! service UUID, service discovery, paced writes, and reconnect after a drop.
-//! Everything above it sees exactly one function: tick(info), which drives the
-//! link once per compute() and returns the current LinkStatus.State.
+//! BLE central for the watch side: one scan window, pairing by advertised
+//! service UUID, service discovery, paced writes, reconnect after a drop.
+//! Everything above it drives the link through tick(info), once per compute().
 
 class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
 
@@ -28,11 +26,11 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
     (:initialized)
     private var _rxUuid as BluetoothLowEnergy.Uuid;
 
-    // One cached State per kind: tick() never allocates, the connected one is
-    // rebuilt only when a link actually comes up.
-    private var _statusScanning as LinkStatus.State;
-    private var _statusConnected as LinkStatus.State;
-    private var _statusTimeout as LinkStatus.State;
+    // Loaded once: loadResource() is expensive and tick() runs every second.
+    private var _scanningText as String = "";
+    private var _timeoutText as String = "";
+    private var _connectedText as String = ""; // shown when no name was reported
+    private var _linkText as String = ""; // what a connected tick shows
 
     (:debug)
     private var _diagCount as Number = 0;
@@ -41,9 +39,10 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
         BluetoothLowEnergy.BleDelegate.initialize();
         _svcUuid = BluetoothLowEnergy.stringToUuid(BleProtocol.NUS_SVC_UUID);
         _rxUuid = BluetoothLowEnergy.stringToUuid(BleProtocol.NUS_RX_UUID);
-        _statusScanning = new LinkStatus.State(LinkStatus.STATE_SCANNING, "");
-        _statusTimeout = new LinkStatus.State(LinkStatus.STATE_TIMEOUT, "");
-        _statusConnected = new LinkStatus.State(LinkStatus.STATE_CONNECTED, "");
+        _scanningText = WatchUi.loadResource($.Rez.Strings.FieldScanning) as String;
+        _timeoutText = WatchUi.loadResource($.Rez.Strings.FieldScanTimeout) as String;
+        _connectedText = WatchUi.loadResource($.Rez.Strings.FieldConnected) as String;
+        _linkText = _connectedText;
         // Registering the profile tells the BLE stack to watch our service and
         // characteristic and discover them automatically on connect.
         var profile = {
@@ -75,20 +74,21 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
     //! back to SCANNING while one fresh window is open.
     //!
     //! @param info The current activity metrics, straight from compute()
-    //! @return The cached state object for the current link state
-    function tick(info as Activity.Info) as LinkStatus.State {
+    //! @return The text for the field this second, one of the cached strings
+    function tick(info as Activity.Info) as String {
         if (_scanDeadlineMs == 0) {
             startScan(); // first tick opens the cold-start window
         }
         if (_state == LinkStatus.STATE_TIMEOUT) {
-            return _statusTimeout;
+            return _timeoutText;
         }
         if (_state == LinkStatus.STATE_SCANNING) {
-            // getTimer() wraps; the subtraction stays correct across the wrap.
+            // getTimer() wraps only after weeks of uptime; the raw difference is fine.
             if (System.getTimer() - _scanDeadlineMs > 0) {
-                return openTimeout();
+                openTimeout();
+                return _timeoutText;
             }
-            return _statusScanning;
+            return _scanningText;
         }
 
         retryDiscover();
@@ -103,18 +103,23 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
                 )
             );
         }
-        return _statusConnected;
+        return _linkText;
     }
 
-    //! Unpair and forget the link. Called from AppBase.onStop().
+    //! Forget the link and return to the cold-start condition. onStop().
     function close() as Void {
         if (_device != null) {
             BluetoothLowEnergy.unpairDevice(_device);
             _device = null;
         }
-        _state = LinkStatus.STATE_TIMEOUT;
+        // onStop() can land mid-scan, and nothing else shuts the radio off.
+        BluetoothLowEnergy.setScanState(BluetoothLowEnergy.SCAN_STATE_OFF);
         _chr = null;
         _writePending = false;
+        _deviceName = "";
+        _linkText = _connectedText;
+        _state = LinkStatus.STATE_SCANNING;
+        _scanDeadlineMs = 0;
     }
 
     //! Open one scan window: radio on, deadline set, state SCANNING. Used for
@@ -127,14 +132,16 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
     }
 
     //! Close the door on scanning for good: radio off, terminal state.
-    private function openTimeout() as LinkStatus.State {
+    private function openTimeout() as Void {
         debugLog("ble: scan window closed, stopping");
         BluetoothLowEnergy.setScanState(BluetoothLowEnergy.SCAN_STATE_OFF);
         _state = LinkStatus.STATE_TIMEOUT;
-        return _statusTimeout;
     }
 
     function onScanResults(scanResults as BluetoothLowEnergy.Iterator) as Void {
+        // A batch can land after we stopped looking. Pairing in response would
+        // replace _device while _chr still names the old peer's characteristic.
+        if (_state != LinkStatus.STATE_SCANNING || _device != null) { return; }
         while (true) {
             var item = scanResults.next();
             if (!(item instanceof BluetoothLowEnergy.ScanResult)) { break; }
@@ -152,9 +159,26 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
                 // The advertised name is the one UI-facing piece of data this
                 // layer hands up; empty here falls back at display time.
                 _deviceName = orEmpty(sr.getDeviceName());
-                _device = BluetoothLowEnergy.pairDevice(sr); // Pairing starts the connection.
+                pair(sr);
                 return;
             }
+        }
+    }
+
+    //! Pairing is what starts the connection.
+    private function pair(sr as BluetoothLowEnergy.ScanResult) as Void {
+        try {
+            _device = BluetoothLowEnergy.pairDevice(sr);
+        } catch (ex instanceof BluetoothLowEnergy.DevicePairException) {
+            // Store full: no way to free an entry we hold no handle to, so a
+            // retry can only reach the same result.
+            debugLog("ble: pair threw: " + ex);
+            openTimeout();
+            return;
+        }
+        if (_device == null) {
+            debugLog("ble: pair returned null");
+            openTimeout();
         }
     }
 
@@ -184,7 +208,8 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
                 // second and last chance.
                 _deviceName = orEmpty(device.getName());
             }
-            _statusConnected = new LinkStatus.State(LinkStatus.STATE_CONNECTED, _deviceName);
+            // A link whose peer reported no name shows the plain label.
+            _linkText = _deviceName.length() == 0 ? _connectedText : _deviceName;
             _state = LinkStatus.STATE_CONNECTED;
             debugLog("ble: connected");
             discover(device);
@@ -192,9 +217,18 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
             // Link dropped mid-activity. Reconnect silently: reopen one scan
             // window under the cold-start rule; timing out again is terminal.
             debugLog("ble: disconnected, rescanning");
+            // The pairing store is finite; without this a few drops would
+            // exhaust it and lock the reconnect path out.
+            if (_device != null) {
+                BluetoothLowEnergy.unpairDevice(_device);
+            }
             _device = null;
             _chr = null;
             _writePending = false;
+            // A reconnect that arrives without a scan match must not show the
+            // previous peer's name.
+            _deviceName = "";
+            _linkText = _connectedText;
             startScan();
         }
     }

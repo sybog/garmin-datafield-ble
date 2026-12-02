@@ -1,3 +1,14 @@
+## Garmin Connect IQ：写代码与查 API
+
+- **注释从简**：本仓库不是库，`.mc` 里不写 `//!` API 文档块。平台事实与踩坑只进 README 的两份
+  事实清单（单一出处），代码里最多留一行 `//` 说清“为什么必须这样写”（删了会让人误删保护的那一类）。
+- **写 / 改 `.mc` 先读 README 的「关键 API 事实」与「SimpleDataField 事实（实测）」**：那
+  里是编译器与 VM 会直接拒的硬约束，照拄比试错便宜。
+- **查 API 先翻本机 SDK，别上网搜**：`<SDK>/doc/Toybox/**/*.html` 是离线 API 文档；
+  `<SDK>/bin/api.mir` 里有每个类的**真实成员表**（`public var`、构造器有无参数、方法全集）
+  与未渲染的文档注释。判“这个 API 到底有没有 / 能不能”用它，比网页与社区答复可靠。
+  例：`api.mir` 里 `class SimpleDataField` 只有 `label`/`compute`/`initialize`，`class Dc` 无带参构造器。
+
 ## Garmin Connect IQ：编译
 
 - **device id 直接用设备名**：就是 manifest `<iq:product id>` 的值（本项目 `fenix7x`），

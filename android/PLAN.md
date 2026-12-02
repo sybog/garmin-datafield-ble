@@ -21,7 +21,7 @@ Android 模拟器里的对端 app (BLE peripheral)  ← 本分支要写的
 说明：本方案 BLE 的一端是**真手表**，绕开了 Garmin 模拟器 BLE 桥的 bug（CIQQA-4692）。
 
 ## 已确认事实（明天直接照此推进，勿重查）
-- **真相源 = 手表侧 `source/RunnerField.mc` + `source/BleCentralDelegate.mc`**：手表是 central，扫描广播里 Service UUID
+- **真相源 = 手表侧 `source/BleCentralDelegate.mc` + `source/BleProtocol.mc`**：手表是 central，扫描广播里 Service UUID
   `6e400001-b5a3-f393-e0a9-e50e24dcca9e`(NUS) 匹配 → 连上 → 每秒向 RX 特征
   `6e400002-b5a3-f393-e0a9-e50e24dcca9e` `requestWrite` 14 字节（`WRITE_TYPE_DEFAULT`，带响应）。
 - **帧布局（magic "RUN1" = 52 55 4E 31，共 14 字节）**：

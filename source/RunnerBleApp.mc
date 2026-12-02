@@ -1,6 +1,7 @@
 import Toybox.Application;
 import Toybox.BluetoothLowEnergy;
 import Toybox.Lang;
+import Toybox.WatchUi;
 
 //! AppBase for the data field.
 //!
@@ -28,6 +29,11 @@ class RunnerBleApp extends Application.AppBase {
     }
 
     function getInitialView() {
-        return [new RunnerField(ble.method(:tick))];
+        return [
+            new TickField(
+                WatchUi.loadResource($.Rez.Strings.FieldLabel) as String,
+                ble.method(:tick)
+            )
+        ];
     }
 }
