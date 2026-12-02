@@ -12,8 +12,7 @@
 ## Garmin Connect IQ：编译
 
 - **device id 直接用设备名**：就是 manifest `<iq:product id>` 的值（本项目 `fenix7x`），
-  `monkeyc -d` 与 `monkeydo` 都用它。新版 SDK（如 9.3.0）已没有旧的
-  `device profile 目录 / <id>/compiler.json` 那套结构，别再去翻 compiler.json。
+  `monkeyc -d` 与 `monkeydo` 都用它。
 - **编译（签名 key 是关键）**：`monkeyc -f monkey.jungle -o bin/<name>.prg -d <device id> -w -y developer_key`；
   会同时产出 `<name>.prg.debug.xml`。**签名 key 必须用项目根目录的 `developer_key`、与 VS Code 插件一致**——
   用别的 key（如旧的 `dev.der`）签名，模拟器会按 `app id+签名` 记账、判签名冲突而拒绝覆盖，
@@ -21,6 +20,30 @@
 - **`(:debug)` / `(:release)` 由 `-r` 切换**：不带 `-r` 就是 debug build，`(:debug)` 代码
   （本项目即 `debugLog()` / `logScanResult()`）会进产物；加 `-r` 编译才整段剥掉。
   实测判据：`strings bin/<name>.prg | grep 'ble: scan#'` 在 debug 产物里有、`-r` 产物里没有。
+
+## Garmin Connect IQ：watchdog 与内存上限
+
+设备 profile 目录 `~/Library/Application Support/Garmin/ConnectIQ/Devices/<device id>/`
+（Windows `%APPDATA%\Garmin\ConnectIQ\Devices`，可用 `CIQ_DEVICES_DIR` 覆盖）。
+`tools/device-limits.sh [-v] [device id...]` 一条命令列全本机的数、按 watchdog 预算升序：
+最紧的那行就是该拿来当性能与内存基线的机型。
+
+- **watchdog 数语句，不数时间**：VM 一次执行超预算即抛 `Watchdog Tripped Error - Code Executed
+  Too Long`（该字符串在模拟器二进制 `ConnectIQ.app/Contents/MacOS/simulator` 里）。每机型一个
+  数，读 `<id>/simulator.json` 的 `watchdogCount`。判它是计数不是墙钟的硬证据：同一段代码在
+  D2 Bravo / Fenix 3 触发、在 Fenix 5 正常。单位 Garmin 官方未公布。跨机型量级（论坛统计、
+  非官方）：老机型 80 000 → 近年机型 120 000–240 000 → Edge 大屏 2 500 000。
+- **一份预算 = 一次 VM 入口**：从回调 `return` 才结清。把长活儿拆成 helper 函数在循环里调，
+  语句照旧累计；切到下一个 timer tick 才是真缓解。
+- **`watchdogCount` 是模拟器的数**：真机预算未公开，论坛有真机触发、模拟器放行的报告；
+  用它比机型的相对宽严。
+- **内存上限读 `<id>/compiler.json` 的 `appTypes[].memoryLimit`**（9.3.0 里该文件在），按 app
+  type 分档。**编译后代码体积与已加载资源都计入这个数**，且老机型比本机低一个量级——
+  卡住老机型支持的是内存。
+- **算术够不着 watchdog**：一次 compute 级的编码是几百条语句量级，预算是它的百倍到千倍。
+  真正触发它的是随活动时长增长的循环、大数组排序、深递归、`(:test)` 里跑大数据夹具。
+- **剖析器量不到 watchdog**：`File → View Profiler`（真机 `monkeyc -k` 出 `<appname>.PRF`）
+  报的是时间 us；语句数与时间跨机型不成正比，剖析器用来看卡顿与功耗。
 
 ## Garmin Connect IQ：模拟器运行
 
