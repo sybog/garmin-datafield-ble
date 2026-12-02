@@ -68,7 +68,7 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
     //! compute() — the only clock a data field gets (Toybox.Timer is not
     //! available to this app type).
     //!
-    //! A connected tick packs the raw Activity.Info metrics into one RUN2 frame
+    //! A connected tick packs the raw Activity.Info metrics into one RUN1 frame
     //! and writes it, unless a write is still in flight. A dropped link is
     //! absorbed here: the UI never sees a "disconnected" state, it just falls
     //! back to SCANNING while one fresh window is open.
@@ -94,7 +94,7 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
         retryDiscover();
         if (_chr != null && !_writePending) {
             writePacket(
-                BleProtocol.encodeFrame(
+                BleProtocol.encodeRun1Frame(
                     info.currentHeartRate,
                     info.currentSpeed,
                     info.currentCadence,
@@ -256,7 +256,7 @@ class BleCentralDelegate extends BluetoothLowEnergy.BleDelegate {
         discover(_device);
     }
 
-    //! Write one RUN2 frame to the phone's RX characteristic.
+    //! Write one RUN1 frame to the phone's RX characteristic.
     //!
     //! Exactly one write may be in flight: calling requestWrite() again before
     //! onCharacteristicWrite() fires throws InvalidRequestException (measured
