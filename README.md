@@ -69,6 +69,7 @@ SDK Manager 里**没有独立的 Enduro 2 可装**，它归在 fenix7x 这个 pr
   状态→文案的映射在 `BleCentralDelegate`（它才是跨状态存活的对象）；`LinkStatus` 只是 delegate 内部的状态常量。
 - `test/BleProtocolTest.mc` —— 帧编码单测（`monkeyc -t` 构建）
 - `tools/run-in-simulator.sh` —— 注入 Connect IQ 模拟器并截图
+- `tools/device-limits.sh` —— 读本机设备 profile 的执行/内存上限
 - `android/` —— 手机侧对端（BLE peripheral）与其实施计划
 - `developer_key` —— 本地签名 key（命令行 build 与 VS Code 插件共用，两者必须一致）
 
