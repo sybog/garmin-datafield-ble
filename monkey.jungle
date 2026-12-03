@@ -1,3 +1,1 @@
 project.manifest = manifest.xml
-project.typecheck = strict
-base.sourcePath = $(base.sourcePath);test
