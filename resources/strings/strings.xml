@@ -1,6 +1,6 @@
 <resources>
     <string id="AppName">Runner BLE Verify</string>
-    <string id="FieldLabel">BLE</string>
+    <string id="FieldLabel">Paired</string>
     <string id="FieldScanning">scanning...</string>
     <string id="FieldScanTimeout">no device found</string>
     <string id="FieldConnected">connected</string>

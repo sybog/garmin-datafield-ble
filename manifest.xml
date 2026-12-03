@@ -10,6 +10,7 @@
 
         <iq:products>
             <iq:product id="fenix7x"/>
+            <iq:product id="instinct2"/>
         </iq:products>
 
         <iq:permissions>
