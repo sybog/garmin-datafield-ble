@@ -18,7 +18,7 @@ module Able {
         }
 
         function onProfileRegister(uuid as Uuid, status as Status) as Void {
-            System.println("ABLE: onProfileRegister " + status);
+            Log.debug("onProfileRegister " + status);
 
             if (status == STATUS_SUCCESS) {
                 // TODO pair stored scanResult if it exists.
@@ -30,7 +30,7 @@ module Able {
         }
 
         function onScanStateChange(scanState as ScanState, status as Status) as Void {
-            System.println("ABLE: onScanStateChange " + scanState + ", " + status);
+            Log.debug("onScanStateChange " + scanState + ", " + status);
 
             if (status != STATUS_SUCCESS) {
                 _set.invoke(complain(status));
@@ -38,7 +38,7 @@ module Able {
         }
 
         function onScanResults(scanResults as Iterator) as Void {
-            System.println("ABLE: onScanResults");
+            Log.debug("onScanResults");
 
             var sr = findByServiceUUID(scanResults);
 
@@ -47,10 +47,10 @@ module Able {
             }
 
             var name = sr.getDeviceName();
-            System.println("ABLE: to pair " + (name == null ? "unknown" : name));
+            Log.debug("to pair " + (name == null ? "unknown" : name));
 
             if (null == pairDevice(sr)) {
-                System.println("ABLE: failed to pair");
+                Log.debug("failed to pair");
                 _pairing = false;
             } else {
                 turnScan(OFF);
@@ -61,7 +61,7 @@ module Able {
         }
 
         function onConnectedStateChanged(device as Device, state as ConnectionState) as Void {
-            System.println("ABLE: onConnectedStateChanged " + state);
+            Log.debug("onConnectedStateChanged " + state);
 
             switch (state) {
                 case CONNECTION_STATE_CONNECTED:
@@ -93,7 +93,7 @@ module Able {
         }
 
         function onCharacteristicWrite(ch as Characteristic, status as Status) as Void {
-            System.println("ABLE: onCharacteristicWrite " + status);
+            Log.debug("onCharacteristicWrite " + status);
             if (status != STATUS_SUCCESS) {
                 _onWriteRef = null;
                 _set.invoke(complain(status));

@@ -17,19 +17,19 @@ module Able {
 
             BluetoothLowEnergy.setDelegate(delegate);
             BluetoothLowEnergy.registerProfile(profile());
-            System.println("ABLE: register profile");
+            Log.debug("register profile");
         }
 
         // onStart() is called on application start up
         function onStart(state as Dictionary?) as Void {
             var ss = state == null ? "" : state.toString();
-            System.println("ABLE: start " + ss);
+            Log.debug("start " + ss);
         }
 
         // onStop() is called when your application is exiting
         function onStop(state as Dictionary?) as Void {
             var ss = state == null ? "" : state.toString();
-            System.println("ABLE: stop " + ss);
+            Log.debug("stop " + ss);
         }
 
         // Return the initial view of your application here

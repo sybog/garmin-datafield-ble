@@ -16,7 +16,7 @@ module Able {
         }
 
         function compute(info as Info) as String {
-            System.println("ABLE: write " + _canWrite);
+            Log.debug("write " + _canWrite);
             if (_canWrite) {
                 _ch.requestWrite([0x41, 0x42, 0x4c, 0x45]b, {
                     :writeType => BluetoothLowEnergy.WRITE_TYPE_DEFAULT,
@@ -27,7 +27,7 @@ module Able {
         }
 
         function onWrite() as Void {
-            System.println("ABLE: wrote ");
+            Log.debug("wrote");
             _canWrite = true;
         }
     }
