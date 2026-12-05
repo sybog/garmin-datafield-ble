@@ -18,6 +18,8 @@ module Able {
         }
 
         function onProfileRegister(uuid as Uuid, status as Status) as Void {
+            System.println("ABLE: onProfileRegister " + status);
+
             if (status == STATUS_SUCCESS) {
                 // TODO pair stored scanResult if it exists.
                 turnScan(ON);
@@ -28,19 +30,27 @@ module Able {
         }
 
         function onScanStateChange(scanState as ScanState, status as Status) as Void {
+            System.println("ABLE: onScanStateChange " + scanState + ", " + status);
+
             if (status != STATUS_SUCCESS) {
                 _set.invoke(complain(status));
             }
         }
 
         function onScanResults(scanResults as Iterator) as Void {
+            System.println("ABLE: onScanResults");
+
             var sr = findByServiceUUID(scanResults);
 
             if (sr == null || _pairing) {
                 return;
             }
 
+            var name = sr.getDeviceName();
+            System.println("ABLE: to pair " + (name == null ? "unknown" : name));
+
             if (null == pairDevice(sr)) {
+                System.println("ABLE: failed to pair");
                 _pairing = false;
             } else {
                 turnScan(OFF);
@@ -51,6 +61,8 @@ module Able {
         }
 
         function onConnectedStateChanged(device as Device, state as ConnectionState) as Void {
+            System.println("ABLE: onConnectedStateChanged " + state);
+
             switch (state) {
                 case CONNECTION_STATE_CONNECTED:
                     var s = device.getService(SVC);
@@ -81,6 +93,7 @@ module Able {
         }
 
         function onCharacteristicWrite(ch as Characteristic, status as Status) as Void {
+            System.println("ABLE: onCharacteristicWrite " + status);
             if (status != STATUS_SUCCESS) {
                 _onWriteRef = null;
                 _set.invoke(complain(status));
