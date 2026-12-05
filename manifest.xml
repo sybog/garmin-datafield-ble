@@ -5,7 +5,7 @@
         Use "Monkey C: Edit Application" from the Visual Studio Code command palette
         to update the application attributes.
     -->
-    <iq:application id="265640fd-1153-44c3-876e-652462ce5cea" type="datafield" name="@Strings.AppName" entry="AbleApp" launcherIcon="@Drawables.LauncherIcon" minApiLevel="3.1.0">
+    <iq:application id="265640fd-1153-44c3-876e-652462ce5cea" type="datafield" name="@Strings.AppName" entry="Able.Main" launcherIcon="@Drawables.LauncherIcon" minApiLevel="3.1.0">
         <!--
             Use the following from the Visual Studio Code comand palette to edit
             the build targets:
