@@ -7,12 +7,12 @@ module Able {
 
     typedef Profile as
         {
-            :uuid as BluetoothLowEnergy.Uuid,
+            :uuid as Uuid,
             :characteristics as
                 Array<
                     {
-                        :uuid as BluetoothLowEnergy.Uuid,
-                        :descriptors as Array<BluetoothLowEnergy.Uuid>,
+                        :uuid as Uuid,
+                        :descriptors as Array<Uuid>,
                     }
                 >,
         };
@@ -28,11 +28,9 @@ module Able {
         };
     }
 
-    function findByServiceUUID(
-        iter as BluetoothLowEnergy.Iterator
-    ) as BluetoothLowEnergy.ScanResult? {
+    function findByServiceUUID(iter as BluetoothLowEnergy.Iterator) as ScanResult? {
         for (var i = iter.next(); i != null; i = iter.next()) {
-            var sr = i as BluetoothLowEnergy.ScanResult;
+            var sr = i as ScanResult;
             var us = sr.getServiceUuids();
 
             for (var u = us.next(); u != null; u = us.next()) {

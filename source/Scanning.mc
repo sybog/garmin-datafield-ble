@@ -2,20 +2,23 @@ import Toybox.Lang;
 import Toybox.Activity;
 
 module Able {
-    typedef TurnOff as Method() as Void;
+    const ON = true;
+    const OFF = false;
 
-    class ScanState {
+    typedef TurnScan as Method(on as Boolean) as Void;    
+
+    class Scanning {
         private var _countdown as Number;
-        private var _turnOff as TurnOff;
+        private var _turnScan as TurnScan;
 
-        function initialize(countdown as Number, tf as TurnOff) {
+        function initialize(countdown as Number, tf as TurnScan) {
             _countdown = countdown;
-            _turnOff = tf;
+            _turnScan = tf;
         }
 
-        function compute(info as Activity.Info) as String {
+        function compute(info as Info) as String {
             if (_countdown == 0) {
-                _turnOff.invoke();
+                _turnScan.invoke(OFF);
             }
 
             if (_countdown <= 0) {

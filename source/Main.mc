@@ -11,9 +11,9 @@ module Able {
         function initialize() {
             AppBase.initialize();
 
-            var keeper = new Keeper();
-            _view = new DataField("ABLE", keeper.method(:compute));
-            var delegate = new Delegate(keeper.method(:onChanged));
+            var state = new State();
+            _view = new DataField("ABLE", state.method(:compute));
+            var delegate = new Delegate(state.method(:onChanged));
 
             BluetoothLowEnergy.setDelegate(delegate);
             BluetoothLowEnergy.registerProfile(profile());

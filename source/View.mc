@@ -15,7 +15,7 @@ module Able {
             _compute = compute;
         }
 
-        function compute(info as Activity.Info) as Numeric or Duration or String or Null {
+        function compute(info as Info) as Numeric or Duration or String or Null {
             return _compute.invoke(info);
         }
     }
