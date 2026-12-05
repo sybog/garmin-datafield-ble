@@ -17,9 +17,36 @@ module Able {
             _scanning = (new Scanning(30, self.method(:turnScan))).method(:compute);
         }
 
-        function onCharacteristicWrite(characteristic as Characteristic, status as Status) as Void {
-            if (_onWriteRef != null) {
-                (_onWriteRef as OnWrite).invoke();
+        function onProfileRegister(uuid as Uuid, status as Status) as Void {
+            if (status == STATUS_SUCCESS) {
+                // TODO pair stored scanResult if it exists.
+                turnScan(ON);
+                _set.invoke(_scanning);
+            } else {
+                _set.invoke(complain(status));
+            }
+        }
+
+        function onScanStateChange(scanState as ScanState, status as Status) as Void {
+            if (status != STATUS_SUCCESS) {
+                _set.invoke(complain(status));
+            }
+        }
+
+        function onScanResults(scanResults as Iterator) as Void {
+            var sr = findByServiceUUID(scanResults);
+
+            if (sr == null || _pairing) {
+                return;
+            }
+
+            if (null == pairDevice(sr)) {
+                _pairing = false;
+            } else {
+                turnScan(OFF);
+                _pairing = true;
+                _set.invoke("Pairing");
+                // TODO Store ScanResult for reusing
             }
         }
 
@@ -53,36 +80,14 @@ module Able {
             }
         }
 
-        function onProfileRegister(uuid as Uuid, status as Status) as Void {
-            if (status == STATUS_SUCCESS) {
-                // TODO pair stored scanResult if it exists.
-                turnScan(ON);
-                _set.invoke(_scanning);
-            } else {
+        function onCharacteristicWrite(ch as Characteristic, status as Status) as Void {
+            if (status != STATUS_SUCCESS) {
+                _onWriteRef = null;
                 _set.invoke(complain(status));
-            }
-        }
-
-        function onScanResults(scanResults as Iterator) as Void {
-            var sr = findByServiceUUID(scanResults);
-
-            if (sr == null || _pairing) {
                 return;
             }
-
-            if (null == pairDevice(sr)) {
-                _pairing = false;
-            } else {
-                turnScan(OFF);
-                _pairing = true;
-                _set.invoke("Pairing");
-                // TODO Store ScanResult for reusing
-            }
-        }
-
-        function onScanStateChange(scanState as ScanState, status as Status) as Void {
-            if (status != STATUS_SUCCESS) {
-                _set.invoke(complain(status));
+            if (_onWriteRef != null) {
+                (_onWriteRef as OnWrite).invoke();
             }
         }
 
