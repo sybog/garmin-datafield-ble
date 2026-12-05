@@ -2,13 +2,17 @@ import Toybox.BluetoothLowEnergy;
 import Toybox.Lang;
 
 module Able {
+
     class Delegate extends BluetoothLowEnergy.BleDelegate {
         (:initialized)
         private var _set as Set;
+        (:initialized)
+        private var _scanning as Compute;
 
         function initialize(set as Set) {
             BluetoothLowEnergy.BleDelegate.initialize();
             _set = set;
+            _scanning = new ScanState(30, self.method(:turnOff)).method(:compute);
         }
 
         function onCharacteristicWrite(
@@ -27,7 +31,7 @@ module Able {
         ) as Void {
             if (status == BluetoothLowEnergy.STATUS_SUCCESS) {
                 BluetoothLowEnergy.setScanState(BluetoothLowEnergy.SCAN_STATE_SCANNING);
-                _set.invoke("Scanning");
+                _set.invoke(_scanning);
             } else {
                 _set.invoke(complain(status));
             }
@@ -52,6 +56,10 @@ module Able {
             if (status != BluetoothLowEnergy.STATUS_SUCCESS) {
                 _set.invoke(complain(status));
             }
+        }
+
+        function turnOff() as Void {
+            BluetoothLowEnergy.setScanState(BluetoothLowEnergy.SCAN_STATE_OFF);
         }
 
         private function complain(status as BluetoothLowEnergy.Status) as String {
