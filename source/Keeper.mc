@@ -7,7 +7,7 @@ module Able {
     typedef Set as (Method(state as String or Compute) as Void);
 
     class Keeper {
-        private var _current as String or Compute = "Initial";
+        private var _current as String or Compute = "Initialized";
 
         function compute(info as Activity.Info) as String {
             switch (_current) {
