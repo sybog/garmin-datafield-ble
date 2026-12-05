@@ -31,19 +31,15 @@ module Able {
     function findByServiceUUID(
         iter as BluetoothLowEnergy.Iterator
     ) as BluetoothLowEnergy.ScanResult? {
-        var item = iter.next();
-        while (item != null) {
-            var sr = item as BluetoothLowEnergy.ScanResult;
-            var uuids = sr.getServiceUuids();
+        for (var i = iter.next(); i != null; i = iter.next()) {
+            var sr = i as BluetoothLowEnergy.ScanResult;
+            var us = sr.getServiceUuids();
 
-            var u = uuids.next();
-            while (u != null) {
+            for (var u = us.next(); u != null; u = us.next()) {
                 if (u.equals(SVC)) {
                     return sr;
                 }
-                u = uuids.next();
             }
-            item = iter.next();
         }
         return null;
     }
