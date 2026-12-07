@@ -18,12 +18,16 @@ module Able {
         function compute(info as Info) as String {
             Log.debug("write " + _canWrite);
             if (_canWrite) {
-                _ch.requestWrite([0x41, 0x42, 0x4c, 0x45]b, {
+                _ch.requestWrite(doWrite(info), {
                     :writeType => BluetoothLowEnergy.WRITE_TYPE_WITH_RESPONSE,
                 });
                 _canWrite = false;
             }
             return "Writing";
+        }
+
+        protected function doWrite(info as Info) as ByteArray {
+            return [0x41, 0x42, 0x4c, 0x45]b;
         }
 
         function onWrite() as Void {
