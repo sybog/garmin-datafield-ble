@@ -17,6 +17,14 @@ module Able {
             _scanning = (new Scanning(30, self.method(:turnScan))).method(:compute);
         }
 
+        function onStart() as Void {
+            turnScan(ON);
+        }
+
+        function onStop() as Void {
+            turnScan(OFF);
+        }
+
         function onProfileRegister(uuid as Uuid, status as Status) as Void {
             Log.debug("onProfileRegister " + status);
 
@@ -30,6 +38,13 @@ module Able {
 
             if (status != STATUS_SUCCESS) {
                 _set.invoke(complain(status));
+                return;
+            } 
+            
+            if (scanState == SCAN_STATE_SCANNING) {
+                Log.info("register profile");
+                BluetoothLowEnergy.registerProfile(profile());
+                _set.invoke(_scanning);
             }
         }
 

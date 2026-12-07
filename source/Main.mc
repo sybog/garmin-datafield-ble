@@ -7,27 +7,28 @@ module Able {
     class Main extends Application.AppBase {
         (:initialized)
         private var _state as State;
+        (:initialized)
+        private var _delegate as Delegate;
 
         function initialize() {
             AppBase.initialize();
-
             _state = new State();
-
+            _delegate = new Delegate(_state.method(:onChanged));
+            BluetoothLowEnergy.setDelegate(_delegate);
         }
 
         // onStart() is called on application start up
         function onStart(state as Dictionary?) as Void {
-            var delegate = new Delegate(_state.method(:onChanged));
-            BluetoothLowEnergy.setDelegate(delegate);
-            BluetoothLowEnergy.registerProfile(profile());
-            delegate.turnScan(true);
-            
+            _delegate.onStart();
+
             var ss = state == null ? "" : state.toString();
             Log.debug("start " + ss);
         }
 
         // onStop() is called when your application is exiting
         function onStop(state as Dictionary?) as Void {
+            _delegate.onStop();
+
             var ss = state == null ? "" : state.toString();
             Log.debug("stop " + ss);
         }
