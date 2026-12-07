@@ -94,7 +94,7 @@ module Able {
                     _set.invoke("DISCONNECTED");
                     break;
                 case CONNECTION_STATE_REJECTED:
-                    _set.invoke("REJCTED");
+                    _set.invoke("REJECTED");
                     break;
                 default:
                     throw new Lang.InvalidOptionsException("Never be here");
