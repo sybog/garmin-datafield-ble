@@ -21,6 +21,7 @@ module Able {
 
         private var _pairing as Boolean = false;
         private var _onWriteRef as OnWrite? = null;
+        private var _pending as ScanResult? = null;
 
         function initialize(set as Set, cs as CreateScanning, cw as CreateWriting) {
             BleDelegate.initialize();
@@ -30,7 +31,16 @@ module Able {
         }
 
         function onStart() as Void {
-            turnScan(ON);
+            var sr = loadScanResult();
+
+            if (sr == null) {
+                turnScan(ON);
+                return;
+            }
+
+            Log.info("pair from cache");
+            _pending = sr;
+            BluetoothLowEnergy.registerProfile(profile());
         }
 
         function onStop() as Void {
@@ -42,6 +52,13 @@ module Able {
 
             if (status != STATUS_SUCCESS) {
                 _set.invoke(complain(status));
+                return;
+            }
+
+            if (_pending != null) {
+                var sr = _pending as ScanResult;
+                _pending = null;
+                pair(sr);
             }
         }
 
@@ -63,24 +80,17 @@ module Able {
         function onScanResults(scanResults as Iterator) as Void {
             Log.debug("onScanResults");
 
-            var sr = findByServiceUUID(scanResults);
-
-            if (sr == null || _pairing) {
+            if (_pairing) {
                 return;
             }
 
-            var name = sr.getDeviceName();
-            Log.info("pair " + (name == null ? "unknown" : name));
+            var sr = findByServiceUUID(scanResults);
 
-            if (null == pairDevice(sr)) {
-                Log.warn("failed to pair " + name);
-                _pairing = false;
-            } else {
-                turnScan(OFF);
-                _pairing = true;
-                _set.invoke("Pairing");
-                // TODO Store ScanResult for reusing
+            if (sr == null) {
+                return;
             }
+
+            pair(sr);
         }
 
         function onConnectedStateChanged(device as Device, state as ConnectionState) as Void {
@@ -115,6 +125,23 @@ module Able {
 
         function turnScan(on as Boolean) as Void {
             setScanState(on ? SCAN_STATE_SCANNING : SCAN_STATE_OFF);
+        }
+
+        private function pair(sr as ScanResult) as Void {
+            var name = sr.getDeviceName();
+            Log.info("pair " + (name == null ? "unknown" : name));
+
+            if (pairDevice(sr) == null) {
+                Log.warn("failed to pair " + name);
+                deleteScanResult();
+                turnScan(ON);
+                return;
+            }
+
+            turnScan(OFF);
+            _pairing = true;
+            _set.invoke("Pairing");
+            storeScanResult(sr);
         }
 
         private function setWriting(s as Service or Null) as Void {
