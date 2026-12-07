@@ -1,0 +1,28 @@
+name: Build
+on:
+  push:
+    tags: ['v*']
+
+jobs:
+  sideload:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        device: [fenix7x, instinct2]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore signing key
+        env:
+          IQ_SIGNING_KEY: ${{ secrets.IQ_SIGNING_KEY }}
+        run: echo "$IQ_SIGNING_KEY" | base64 -d > key.der
+      - name: Build signed .prg
+        run: |
+          docker run --rm -v "$PWD:/app" -w /app \
+            --entrypoint /connectiq/bin/monkeyc \
+            ghcr.io/matco/connectiq-tester:latest \
+            -f monkey.jungle -d ${{ matrix.device }} -o bin/able-${{ matrix.device }}.prg \
+            -y /app/key.der -r -l 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: able-${{ matrix.device }}-${{ github.ref_name }}
+          path: bin/able-${{ matrix.device }}.prg
