@@ -23,7 +23,7 @@ module Able {
             :characteristics => [
                 {
                     :uuid => CHR,
-                    :descriptors => [BluetoothLowEnergy.cccdUuid()],
+                    :descriptors => [],
                 },
             ],
         };
