@@ -19,7 +19,7 @@ module Able {
             Log.debug("write " + _canWrite);
             if (_canWrite) {
                 _ch.requestWrite([0x41, 0x42, 0x4c, 0x45]b, {
-                    :writeType => BluetoothLowEnergy.WRITE_TYPE_DEFAULT,
+                    :writeType => BluetoothLowEnergy.WRITE_TYPE_WITH_RESPONSE,
                 });
                 _canWrite = false;
             }
