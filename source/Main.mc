@@ -47,8 +47,8 @@ module Able {
             return (new Scanning(30, cb)).method(:compute);
         }
 
-        function writing(ch as Characteristic) as [Compute, OnWrite] {
-            var w = new Writing(ch, method(:hello));
+        function writing(ch as Characteristic, name as String) as [Compute, OnWrite] {
+            var w = new Writing(ch, name , method(:hello));
             return [w.method(:compute), w.method(:onWrite)];
         }
 

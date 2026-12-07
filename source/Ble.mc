@@ -1,15 +1,15 @@
 import Toybox.BluetoothLowEnergy;
 import Toybox.Lang;
+import Toybox.Application.Storage;
 
 module Able {
-    const ON = true;
-    const OFF = false;
+    typedef CreateScanning as (Method(f as OnTimeout) as Compute);
+    typedef CreateWriting as (Method(ch as Characteristic, name as String) as [Compute, OnWrite]);
 
-    typedef CreateScanning as Method(f as OnTimeout) as Compute;
-    typedef CreateWriting as Method(ch as Characteristic) as [Compute, OnWrite];
-
-    typedef OnTimeout as Method() as Void;
+    typedef OnTimeout as (Method() as Void);
     typedef OnWrite as (Method() as Void);
+
+    const LATEST_PAIRED_RESULT = "latest_paired_result";
 
     class Delegate extends BluetoothLowEnergy.BleDelegate {
         (:initialized)
@@ -19,9 +19,8 @@ module Able {
         (:initialized)
         private var _cw as CreateWriting;
 
-        private var _pairing as Boolean = false;
         private var _onWriteRef as OnWrite? = null;
-        private var _pending as ScanResult? = null;
+        private var _pairingResult as ScanResult? = null;
 
         function initialize(set as Set, cs as CreateScanning, cw as CreateWriting) {
             BleDelegate.initialize();
@@ -31,20 +30,21 @@ module Able {
         }
 
         function onStart() as Void {
-            var sr = loadScanResult();
+            BluetoothLowEnergy.registerProfile(profile());
 
-            if (sr == null) {
-                turnScan(ON);
+            _pairingResult = Storage.getValue(LATEST_PAIRED_RESULT) as ScanResult?;
+
+            if (_pairingResult != null && pairDevice(_pairingResult as ScanResult) != null) {
+                Log.info("to pair latest  " + fallback([nameOf(_pairingResult as ScanResult)]));
                 return;
             }
 
-            Log.info("pair from cache");
-            _pending = sr;
-            BluetoothLowEnergy.registerProfile(profile());
+            Log.info("to scan fresh result");
+            setScanState(SCAN_STATE_SCANNING);
         }
 
         function onStop() as Void {
-            turnScan(OFF);
+            setScanState(SCAN_STATE_OFF);
         }
 
         function onProfileRegister(uuid as Uuid, status as Status) as Void {
@@ -54,12 +54,6 @@ module Able {
                 _set.invoke(complain(status));
                 return;
             }
-
-            if (_pending != null) {
-                var sr = _pending as ScanResult;
-                _pending = null;
-                pair(sr);
-            }
         }
 
         function onScanStateChange(scanState as ScanState, status as Status) as Void {
@@ -68,11 +62,11 @@ module Able {
             if (status != STATUS_SUCCESS) {
                 _set.invoke(complain(status));
                 return;
-            } 
-            
+            }
+
             if (scanState == SCAN_STATE_SCANNING) {
-                Log.info("register profile");
-                BluetoothLowEnergy.registerProfile(profile());
+                // Log.info("register profile");
+                // BluetoothLowEnergy.registerProfile(profile());
                 _set.invoke(_cs.invoke(method(:onStop)));
             }
         }
@@ -80,17 +74,27 @@ module Able {
         function onScanResults(scanResults as Iterator) as Void {
             Log.debug("onScanResults");
 
-            if (_pairing) {
+            if (_pairingResult != null) {
+                Log.debug("abort by pairing");
                 return;
             }
 
             var sr = findByServiceUUID(scanResults);
 
             if (sr == null) {
+                Log.debug("no match result");
                 return;
             }
 
-            pair(sr);
+            if (pairDevice(sr) == null) {
+                Log.warn("failed to pair " + fallback([nameOf(sr)]));
+                return;
+            }
+
+            _pairingResult = sr;
+            setScanState(SCAN_STATE_OFF);
+            _set.invoke("Pairing");
+            Storage.setValue(LATEST_PAIRED_RESULT, sr);
         }
 
         function onConnectedStateChanged(device as Device, state as ConnectionState) as Void {
@@ -98,7 +102,8 @@ module Able {
 
             switch (state) {
                 case CONNECTION_STATE_CONNECTED:
-                    setWriting(device.getService(SVC));
+                    var name = fallback([nameOf(_pairingResult as ScanResult), nameOf(device)]);
+                    setWriting(device.getService(SVC), name);
                     break;
                 case CONNECTION_STATE_DISCONNECTED:
                     _set.invoke("DISCONNECTED");
@@ -123,28 +128,18 @@ module Able {
             }
         }
 
-        function turnScan(on as Boolean) as Void {
-            setScanState(on ? SCAN_STATE_SCANNING : SCAN_STATE_OFF);
-        }
-
-        private function pair(sr as ScanResult) as Void {
-            var name = sr.getDeviceName();
-            Log.info("pair " + (name == null ? "unknown" : name));
-
-            if (pairDevice(sr) == null) {
-                Log.warn("failed to pair " + name);
-                deleteScanResult();
-                turnScan(ON);
-                return;
+        private function nameOf(src as Device or ScanResult) as Null or String {
+            switch (src) {
+                case instanceof Device:
+                    return (src as Device).getName();
+                case instanceof ScanResult:
+                    return (src as ScanResult).getDeviceName();
+                default:
+                    return null;
             }
-
-            turnScan(OFF);
-            _pairing = true;
-            _set.invoke("Pairing");
-            storeScanResult(sr);
         }
 
-        private function setWriting(s as Service or Null) as Void {
+        private function setWriting(s as Service?, name as String) as Void {
             if (s == null) {
                 _set.invoke("ERR:no srv");
                 return;
@@ -156,9 +151,18 @@ module Able {
                 return;
             }
 
-            var w = _cw.invoke(ch);
+            var w = _cw.invoke(ch, name);
             _set.invoke(w[0]);
             _onWriteRef = w[1];
+        }
+
+        private function fallback(a as Array<Null or String>) as String {
+            for (var i = 0; i < a.size(); i++) {
+                if (a[i] != null) {
+                    return a[i] as String;
+                }
+            }
+            return "UNKNOWN";
         }
 
         private function complain(status as Status) as String {

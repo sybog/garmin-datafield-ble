@@ -3,19 +3,21 @@ import Toybox.Lang;
 import Toybox.Activity;
 
 module Able {
-
-    typedef Transform as Method(info as Info) as ByteArray;
+    typedef Transform as (Method(info as Info) as ByteArray);
 
     class Writing {
         (:initialized)
         private var _ch as Characteristic;
         (:initialized)
+        private var _name as String;
+        (:initialized)
         private var _t as Transform;
 
         private var _canWrite as Boolean = true;
 
-        function initialize(ch as Characteristic, t as Transform) {
+        function initialize(ch as Characteristic, name as String, t as Transform) {
             _ch = ch;
+            _name = name;
             _t = t;
         }
 
@@ -27,7 +29,7 @@ module Able {
                 });
                 _canWrite = false;
             }
-            return "Writing";
+            return _name;
         }
 
         function onWrite() as Void {
