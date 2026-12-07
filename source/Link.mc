@@ -20,11 +20,7 @@ module Able {
         function onProfileRegister(uuid as Uuid, status as Status) as Void {
             Log.debug("onProfileRegister " + status);
 
-            if (status == STATUS_SUCCESS) {
-                // TODO pair stored scanResult if it exists.
-                turnScan(ON);
-                _set.invoke(_scanning);
-            } else {
+            if (status != STATUS_SUCCESS) {
                 _set.invoke(complain(status));
             }
         }
