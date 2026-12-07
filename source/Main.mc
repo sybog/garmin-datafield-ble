@@ -15,7 +15,6 @@ module Able {
             AppBase.initialize();
         }
 
-        // onStart() is called on application start up
         function onStart(state as Dictionary?) as Void {
             _state = new State();
             _delegate = new Delegate(
@@ -30,7 +29,6 @@ module Able {
             Log.debug("start " + ss);
         }
 
-        // onStop() is called when your application is exiting
         function onStop(state as Dictionary?) as Void {
             _delegate.onStop();
 
@@ -38,7 +36,6 @@ module Able {
             Log.debug("stop " + ss);
         }
 
-        // Return the initial view of your application here
         function getInitialView() as [Views] or [Views, InputDelegates] {
             return [new DataField("ABLE", _state.method(:compute))];
         }
