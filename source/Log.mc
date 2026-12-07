@@ -15,5 +15,9 @@ module Able {
         function info(msg as String) as Void {
             System.println("INFO : " + msg);
         }
+
+        function warn(msg as String) as Void {
+            System.println("WARN : " + msg);
+        }
     }
 }

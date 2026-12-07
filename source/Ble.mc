@@ -2,19 +2,31 @@ import Toybox.BluetoothLowEnergy;
 import Toybox.Lang;
 
 module Able {
+    const ON = true;
+    const OFF = false;
+
+    typedef CreateScanning as Method(f as OnTimeout) as Compute;
+    typedef CreateWriting as Method(ch as Characteristic) as [Compute, OnWrite];
+
+    typedef OnTimeout as Method() as Void;
+    typedef OnWrite as (Method() as Void);
+
     class Delegate extends BluetoothLowEnergy.BleDelegate {
         (:initialized)
         private var _set as Set;
         (:initialized)
-        private var _scanning as Compute;
+        private var _cs as CreateScanning;
+        (:initialized)
+        private var _cw as CreateWriting;
 
         private var _pairing as Boolean = false;
         private var _onWriteRef as OnWrite? = null;
 
-        function initialize(set as Set) {
+        function initialize(set as Set, cs as CreateScanning, cw as CreateWriting) {
             BleDelegate.initialize();
             _set = set;
-            _scanning = (new Scanning(30, self.method(:turnScan))).method(:compute);
+            _cs = cs;
+            _cw = cw;
         }
 
         function onStart() as Void {
@@ -44,7 +56,7 @@ module Able {
             if (scanState == SCAN_STATE_SCANNING) {
                 Log.info("register profile");
                 BluetoothLowEnergy.registerProfile(profile());
-                _set.invoke(_scanning);
+                _set.invoke(_cs.invoke(method(:onStop)));
             }
         }
 
@@ -58,10 +70,10 @@ module Able {
             }
 
             var name = sr.getDeviceName();
-            Log.debug("to pair " + (name == null ? "unknown" : name));
+            Log.info("pair " + (name == null ? "unknown" : name));
 
             if (null == pairDevice(sr)) {
-                Log.debug("failed to pair");
+                Log.warn("failed to pair " + name);
                 _pairing = false;
             } else {
                 turnScan(OFF);
@@ -76,21 +88,7 @@ module Able {
 
             switch (state) {
                 case CONNECTION_STATE_CONNECTED:
-                    var s = device.getService(SVC);
-
-                    if (s != null) {
-                        var ch = (s as Service).getCharacteristic(CHR);
-                        if (ch != null) {
-                            var w = new Writing(ch as Characteristic);
-                            _onWriteRef = w.method(:onWrite);
-                            _set.invoke(w.method(:compute));
-                        } else {
-                            _set.invoke("ERR:no ch");
-                        }
-                    } else {
-                        _set.invoke("ERR:no srv");
-                    }
-
+                    setWriting(device.getService(SVC));
                     break;
                 case CONNECTION_STATE_DISCONNECTED:
                     _set.invoke("DISCONNECTED");
@@ -117,6 +115,23 @@ module Able {
 
         function turnScan(on as Boolean) as Void {
             setScanState(on ? SCAN_STATE_SCANNING : SCAN_STATE_OFF);
+        }
+
+        private function setWriting(s as Service or Null) as Void {
+            if (s == null) {
+                _set.invoke("ERR:no srv");
+                return;
+            }
+
+            var ch = s.getCharacteristic(CHR);
+            if (ch == null) {
+                _set.invoke("ERR:no ch");
+                return;
+            }
+
+            var w = _cw.invoke(ch);
+            _set.invoke(w[0]);
+            _onWriteRef = w[1];
         }
 
         private function complain(status as Status) as String {
