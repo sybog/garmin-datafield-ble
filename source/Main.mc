@@ -13,6 +13,10 @@ module Able {
 
         function initialize() {
             AppBase.initialize();
+        }
+
+        // onStart() is called on application start up
+        function onStart(state as Dictionary?) as Void {
             _state = new State();
             _delegate = new Delegate(
                 _state.method(:onChanged),
@@ -20,10 +24,6 @@ module Able {
                 method(:writing)
             );
             BluetoothLowEnergy.setDelegate(_delegate);
-        }
-
-        // onStart() is called on application start up
-        function onStart(state as Dictionary?) as Void {
             _delegate.onStart();
 
             var ss = state == null ? "" : state.toString();
