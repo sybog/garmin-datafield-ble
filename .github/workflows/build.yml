@@ -2,27 +2,45 @@ name: Build
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 
 jobs:
   sideload:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
     strategy:
       matrix:
         device: [fenix7x, instinct2]
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up ConnectIQ SDK (compiler only)
+        uses: DuckSoft/setup-connectiq-actions@v1
+        with:
+          sdk-version: "9.2.0"
+
       - name: Restore signing key
         env:
           IQ_SIGNING_KEY: ${{ secrets.IQ_SIGNING_KEY }}
-        run: echo "$IQ_SIGNING_KEY" | base64 -d > key.der
+        run: echo "$IQ_SIGNING_KEY" | base64 -d > "$RUNNER_TEMP/key.der"
+
       - name: Build signed .prg
-        run: |
-          docker run --rm -v "$PWD:/app" -w /app \
-            --entrypoint /connectiq/bin/monkeyc \
-            ghcr.io/matco/connectiq-tester:latest \
-            -f monkey.jungle -d ${{ matrix.device }} -o bin/able-${{ matrix.device }}.prg \
-            -y /app/key.der -r -l 3
+        run: >-
+          monkeyc
+          -f monkey.jungle
+          -d ${{ matrix.device }}
+          -o bin/arc-${{ matrix.device }}.prg
+          -y "$RUNNER_TEMP/key.der"
+          -r -l 3
+
       - uses: actions/upload-artifact@v4
         with:
-          name: able-${{ matrix.device }}-${{ github.ref_name }}
-          path: bin/able-${{ matrix.device }}.prg
+          name: arc-${{ matrix.device }}-${{ github.ref_name }}
+          path: bin/arc-${{ matrix.device }}.prg

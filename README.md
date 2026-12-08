@@ -1,4 +1,4 @@
-# BLE Data Field for Garmin
+# ARC - BLE Data Field for Garmin
 
 A Connect IQ data field that streams activity data to nearby peripherals over Bluetooth Low Energy.
 
