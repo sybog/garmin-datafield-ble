@@ -18,7 +18,7 @@ jobs:
       matrix:
         device: [fenix7x, instinct2]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Test application
         uses: matco/action-connectiq-tester@v1
         with:
