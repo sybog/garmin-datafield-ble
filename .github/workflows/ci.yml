@@ -23,3 +23,4 @@ jobs:
         uses: matco/action-connectiq-tester@v1
         with:
           device: ${{ matrix.device }}
+          path: test
