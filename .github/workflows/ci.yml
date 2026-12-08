@@ -1,17 +1,25 @@
 name: CI
 on:
   push:
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**']
   pull_request:
+    paths-ignore: ['**.md', 'docs/**']
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       matrix:
         device: [fenix7x, instinct2]
     steps:
       - uses: actions/checkout@v4
-      - name: Run unit tests in simulator
-        run: |
-          docker run --rm -v "$PWD:/app" -w /app \
-            ghcr.io/matco/connectiq-tester:latest ${{ matrix.device }}
+      - name: Test application
+        uses: matco/action-connectiq-tester@v1
+        with:
+          device: ${{ matrix.device }}
