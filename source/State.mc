@@ -1,7 +1,7 @@
 import Toybox.Activity;
 import Toybox.Lang;
 
-module Able {
+module Arc {
     typedef Compute as (Method(info as Info) as String);
 
     typedef Set as (Method(v as String or Compute) as Void);

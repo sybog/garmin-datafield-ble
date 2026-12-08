@@ -2,7 +2,7 @@ import Toybox.BluetoothLowEnergy;
 import Toybox.Lang;
 import Toybox.Activity;
 
-module Able {
+module Arc {
     typedef Transform as (Method(info as Info) as ByteArray);
 
     class Writing {

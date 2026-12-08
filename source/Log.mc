@@ -1,7 +1,7 @@
 import Toybox.System;
 import Toybox.Lang;
 
-module Able {
+module Arc {
     module Log {
         (:debug)
         function debug(msg as String) as Void {

@@ -4,7 +4,7 @@ import Toybox.WatchUi;
 import Toybox.Activity;
 import Toybox.BluetoothLowEnergy;
 
-module Able {
+module Arc {
     class Main extends Application.AppBase {
         (:initialized)
         private var _state as State;
@@ -37,7 +37,7 @@ module Able {
         }
 
         function getInitialView() as [Views] or [Views, InputDelegates] {
-            return [new DataField("ABLE", _state.method(:compute))];
+            return [new DataField("ARC", _state.method(:compute))];
         }
 
         function scanning(cb as OnTimeout) as Compute {

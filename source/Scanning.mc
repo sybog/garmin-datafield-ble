@@ -1,7 +1,7 @@
 import Toybox.Lang;
 import Toybox.Activity;
 
-module Able {
+module Arc {
 
     class Scanning {
         private var _countdown as Number;

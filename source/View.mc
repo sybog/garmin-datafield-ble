@@ -4,7 +4,7 @@ import Toybox.Lang;
 import Toybox.Time;
 import Toybox.WatchUi;
 
-module Able {
+module Arc {
     class DataField extends WatchUi.SimpleDataField {
         (:initialized)
         private var _compute as Compute;

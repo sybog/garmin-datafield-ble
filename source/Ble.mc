@@ -2,7 +2,7 @@ import Toybox.BluetoothLowEnergy;
 import Toybox.Lang;
 import Toybox.Application.Storage;
 
-module Able {
+module Arc {
     typedef CreateScanning as (Method(f as OnTimeout) as Compute);
     typedef CreateWriting as (Method(ch as Characteristic, name as String) as [Compute, OnWrite]);
 

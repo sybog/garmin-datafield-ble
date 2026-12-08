@@ -1,7 +1,7 @@
 import Toybox.BluetoothLowEnergy;
 import Toybox.Lang;
 
-module Able {
+module Arc {
     const SVC = BluetoothLowEnergy.stringToUuid("8E7A0001-B3F4-4C2A-9D1E-0F5A6B7C8D90");
     const CHR = BluetoothLowEnergy.stringToUuid("8E7A0002-B3F4-4C2A-9D1E-0F5A6B7C8D90");
 
