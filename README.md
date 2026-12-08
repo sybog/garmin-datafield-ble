@@ -1,3 +1,5 @@
-当前项目工程是一个原型验证工程。
+# BLE Data Field for Garmin
 
-目的是为了确认一个嘉明应用可以通过手表原生的传感器配对流程配对一个蓝牙外设，之后通过活动的数据字段可以查看已配对连接的设备名称和状态。
+A Connect IQ data field that streams activity data to nearby peripherals over Bluetooth Low Energy.
+
+> **Status:** Under active development and not ready for use yet.
