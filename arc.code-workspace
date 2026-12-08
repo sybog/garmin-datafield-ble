@@ -1,0 +1,12 @@
+{
+  "folders": [
+    {
+      "name": "arc",
+      "path": "."
+    },
+    {
+      "name": "arc-test",
+      "path": "test"
+    }
+  ]
+}
