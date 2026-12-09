@@ -18,46 +18,30 @@ module Arc {
         }
 
         function onCharacteristicWrite(ch as Characteristic, status as Status) as Void {
-            try {
-                _phase = _phase.on(new CharacteristicWrite(ch, status));
-            } catch (e instanceof Lang.InvalidValueException) {
-                Log.warn(e.getErrorMessage() + ", on write : " + ch + "," + status);
-                _phase = _halt;
-            }
+            on(new CharacteristicWrite(ch, status));
         }
 
         function onConnectedStateChanged(device as Device, state as ConnectionState) as Void {
-            try {
-                _phase = _phase.on(new ConnectedStateChanged(device, state));
-            } catch (e instanceof Lang.InvalidValueException) {
-                Log.warn(e.getErrorMessage() + ", on connect : " + device + "," + state);
-                _phase = _halt;
-            }
+            on(new ConnectedStateChanged(device, state));
         }
 
         function onProfileRegister(uuid as Uuid, status as Status) as Void {
-            try {
-                _phase = _phase.on(new ProfileRegister(uuid, status));
-            } catch (e instanceof Lang.InvalidValueException) {
-                Log.warn(e.getErrorMessage() + ", on register : " + uuid + "," + status);
-                _phase = _halt;
-            }
+            on(new ProfileRegister(uuid, status));
         }
 
         function onScanResults(scanResults as Iterator) as Void {
-            try {
-                _phase = _phase.on(new ScanResults(scanResults));
-            } catch (e instanceof Lang.InvalidValueException) {
-                Log.warn(e.getErrorMessage() + ", on scanned : " + scanResults);
-                _phase = _halt;
-            }
+            on(new ScanResults(scanResults));
         }
 
         function onScanStateChange(scanState as ScanState, status as Status) as Void {
+            on(new ScanStateChange(scanState, status));
+        }
+
+        private function on(event as Event) as Void {
             try {
-                _phase = _phase.on(new ScanStateChange(scanState, status));
+                _phase = _phase.on(event);
             } catch (e instanceof Lang.InvalidValueException) {
-                Log.warn(e.getErrorMessage() + ", on scan set : " + scanState + "," + status);
+                Log.warn(e.getErrorMessage() + ", on " + event);
                 _phase = _halt;
             }
         }

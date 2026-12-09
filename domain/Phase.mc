@@ -30,6 +30,10 @@ module Arc {
             characteristic = c;
             status = s;
         }
+
+        function toString() as String {
+            return "CharacteristicWrite(" + characteristic + "," + status + ")";
+        }
     }
 
     class ConnectedStateChanged {
@@ -39,6 +43,10 @@ module Arc {
         function initialize(d as Device, s as ConnectionState) {
             device = d;
             state = s;
+        }
+
+        function toString() as String {
+            return "ConnectedStateChanged(" + device + "," + state + ")";
         }
     }
 
@@ -50,6 +58,10 @@ module Arc {
             uuid = u;
             status = s;
         }
+
+        function toString() as String {
+            return "ProfileRegister(" + uuid + "," + status + ")";
+        }
     }
 
     class ScanResults {
@@ -57,6 +69,10 @@ module Arc {
 
         function initialize(r as Iterator) {
             iter = r;
+        }
+
+        function toString() as String {
+            return "ScanResults(" + iter + ")";
         }
     }
 
@@ -67,6 +83,10 @@ module Arc {
         function initialize(s as ScanState, st as Status) {
             scanState = s;
             status = st;
+        }
+
+        function toString() as String {
+            return "ScanStateChange(" + scanState + "," + status + ")";
         }
     }
 
