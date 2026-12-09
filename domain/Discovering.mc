@@ -5,7 +5,8 @@ import Toybox.BluetoothLowEnergy;
 module Arc {
     typedef Scan as (Method(on as Boolean) as Void);
     typedef Find as (Method(it as Iterator) as ScanResult?);
-    typedef ToPair as (Method(r as ScanResult) as Phase);
+    typedef Pair as (Method(r as ScanResult) as Device?);
+    typedef ToPairing as (Method(r as ScanResult) as Phase);
 
     class Discovering extends Phase {
         (:initialized)
@@ -15,16 +16,25 @@ module Arc {
         (:initialized)
         private var _find as Find;
         (:initialized)
-        private var _toPair as ToPair;
+        private var _pair as Pair;
+        (:initialized)
+        private var _toPairing as ToPairing;
         (:initialized)
         private var _act as Compute;
 
-        function initialize(countdown as Number, t as Scan, f as Find, p as ToPair) {
+        function initialize(
+            countdown as Number,
+            s as Scan,
+            f as Find,
+            p as Pair,
+            t as ToPairing
+        ) {
             Phase.initialize();
             _countdown = countdown;
-            _scan = t;
+            _scan = s;
             _find = f;
-            _toPair = p;
+            _pair = p;
+            _toPairing = t;
             _act = method(:start);
         }
 
@@ -33,24 +43,22 @@ module Arc {
         }
 
         function on(e as Event) as Phase {
-            if (e instanceof ScanStateChange || e instanceof ProfileRegister) {
-                // TODO handle unsuccess status
-
+            if (isScanStateSuccess(e) || isProfileRegisterSuccess(e)) {
                 return self;
             }
 
             if (e instanceof ScanResults) {
                 var r = _find.invoke(e.iter);
 
-                if (r == null) {
+                if (r == null || _pair.invoke(r) == null) {
                     return self;
                 }
 
-                return _toPair.invoke(r);
+                _scan.invoke(false);
+                return _toPairing.invoke(r);
             }
 
-            Log.warn("unhandled event: " + e.toString());
-            return new Halt();
+            throw new Lang.InvalidValueException("unhandled");
         }
 
         function start(info as Info) as String {
@@ -71,6 +79,14 @@ module Arc {
             var r = _countdown.toString();
             _countdown -= 1;
             return r;
+        }
+
+        function isScanStateSuccess(e as Event) as Boolean {
+            return e instanceof ScanStateChange && e.status == BluetoothLowEnergy.STATUS_SUCCESS;
+        }
+
+        function isProfileRegisterSuccess(e as Event) as Boolean {
+            return e instanceof ProfileRegister && e.status == BluetoothLowEnergy.STATUS_SUCCESS;
         }
     }
 }
