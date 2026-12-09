@@ -49,7 +49,8 @@ module Arc {
                 return _toPair.invoke(r);
             }
 
-            throw new OperationNotAllowedException(e.toString());
+            Log.warn("unhandled event: " + e.toString());
+            return new Halt();
         }
 
         function start(info as Info) as String {

@@ -43,27 +43,19 @@ function testPairingOnConnectedTransitionsToWrite(logger as Test.Logger) as Bool
 }
 
 (:test)
-function testPairingOnDisconnectedThrows(logger as Test.Logger) as Boolean {
+function testPairingOnDisconnectedReturnsHalt(logger as Test.Logger) as Boolean {
     var spy = new PairingSpy();
     var d = new $.Arc.Pairing(fakeScanResult(), spy.method(:pair), spy.method(:getName), spy.method(:getWrite), spy.method(:toWrite));
-    try {
-        d.on(new $.Arc.ConnectedStateChanged(fakeDevice(), BluetoothLowEnergy.CONNECTION_STATE_DISCONNECTED));
-        return false;
-    } catch (e) {
-        return true;
-    }
+    var r = d.on(new $.Arc.ConnectedStateChanged(fakeDevice(), BluetoothLowEnergy.CONNECTION_STATE_DISCONNECTED));
+    return r instanceof $.Arc.Halt;
 }
 
 (:test)
-function testPairingOnCharacteristicWriteThrows(logger as Test.Logger) as Boolean {
+function testPairingOnCharacteristicWriteReturnsHalt(logger as Test.Logger) as Boolean {
     var spy = new PairingSpy();
     var d = new $.Arc.Pairing(fakeScanResult(), spy.method(:pair), spy.method(:getName), spy.method(:getWrite), spy.method(:toWrite));
-    try {
-        d.on(new $.Arc.CharacteristicWrite(fakeCharacteristic(), BluetoothLowEnergy.STATUS_SUCCESS));
-        return false;
-    } catch (e) {
-        return true;
-    }
+    var r = d.on(new $.Arc.CharacteristicWrite(fakeCharacteristic(), BluetoothLowEnergy.STATUS_SUCCESS));
+    return r instanceof $.Arc.Halt;
 }
 
 class PairingSpy {

@@ -69,15 +69,11 @@ function testOnProfileRegisterKeepsSelf(logger as Test.Logger) as Boolean {
 }
 
 (:test)
-function testOnUnknownEventThrows(logger as Test.Logger) as Boolean {
+function testOnUnknownEventReturnsHalt(logger as Test.Logger) as Boolean {
     var spy = new Spy();
     var d = new $.Arc.Discovering(3, spy.method(:scan), spy.method(:find), spy.method(:toPair));
-    try {
-        d.on(new $.Arc.CharacteristicWrite(fakeCharacteristic(), BluetoothLowEnergy.STATUS_SUCCESS));
-        return false;
-    } catch (e) {
-        return true;
-    }
+    var r = d.on(new $.Arc.CharacteristicWrite(fakeCharacteristic(), BluetoothLowEnergy.STATUS_SUCCESS));
+    return r instanceof $.Arc.Halt;
 }
 
 class Spy {
