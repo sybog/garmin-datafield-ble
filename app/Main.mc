@@ -8,6 +8,8 @@ module Arc {
     const SVC = BluetoothLowEnergy.stringToUuid("8E7A0001-B3F4-4C2A-9D1E-0F5A6B7C8D90");
     const CHR = BluetoothLowEnergy.stringToUuid("8E7A0002-B3F4-4C2A-9D1E-0F5A6B7C8D90");
 
+    const LATEST_WRITE_DEVICE = "LATEST_WRITE_DEVICE";
+
     class Main extends Application.AppBase {
         (:initialized)
         private var _bus as Bus;
@@ -43,12 +45,14 @@ module Arc {
         }
 
         function phase() as Phase {
-            var latest = Storage.getValue("LATEST_WRITE_DEVICE") as ScanResult?;
+            var latest = Storage.getValue(LATEST_WRITE_DEVICE) as ScanResult?;
             
             if (latest != null && pair(latest) != null) {
+                Log.info("pair latest device " + name(latest));
                 return pairing(latest);
             }
 
+            Log.info("discover new device");
             return discovering(30);
         }
 
@@ -111,6 +115,7 @@ module Arc {
         }
 
         function writing(r as ScanResult, d as Device) as Phase {
+            Storage.setValue(LATEST_WRITE_DEVICE, r);
             return new Writing(name(r), write(d), method(:hello));
         }
 
