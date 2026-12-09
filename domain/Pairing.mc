@@ -58,7 +58,8 @@ module Arc {
                 return _toWrite.invoke(name, write);
             }
 
-            throw new OperationNotAllowedException(e.toString());
+            Log.warn("unhandled event: " + e.toString());
+            return new Halt();
         }
 
         function start(info as Info) as String {
