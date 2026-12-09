@@ -3,73 +3,49 @@ import Toybox.BluetoothLowEnergy;
 import Toybox.Lang;
 
 module Arc {
-    typedef Pair as (Method(r as ScanResult) as Device?);
-    typedef GetName as (Method(it as ScanResult or Device) as String);
-    typedef Write as (Method(b as ByteArray) as Void);
-    typedef GetWrite as (Method(d as Device) as Write);
-    typedef ToWrite as (Method(name as String, w as Write) as Phase);
+    typedef ToWriting as (Method(r as ScanResult, d as Device) as Phase);
 
     class Pairing extends Phase {
         (:initialized)
         private var _scanResult as ScanResult;
         (:initialized)
-        private var _pair as Pair;
-        (:initialized)
-        private var _getName as GetName;
-        (:initialized)
-        private var _getWrite as GetWrite;
-        (:initialized)
-        private var _toWrite as ToWrite;
+        private var _toWriting as ToWriting;
 
-        (:initialized)
-        private var _act as Compute;
-
-        function initialize(
-            r as ScanResult,
-            p as Pair,
-            gn as GetName,
-            gw as GetWrite,
-            w as ToWrite
-        ) {
+        function initialize(r as ScanResult, w as ToWriting) {
             Phase.initialize();
             _scanResult = r;
-            _pair = p;
-            _getName = gn;
-            _getWrite = gw;
-            _toWrite = w;
-            _act = method(:start);
+            _toWriting = w;
         }
 
         function compute(info as Info) as String {
-            return _act.invoke(info);
+            return "Pairing";
         }
 
         function on(e as Event) as Phase {
-            if (e instanceof ScanResults || e instanceof ProfileRegister) {
+            if (isScanStateSuccess(e) || isProfileRegisterSuccess(e)) {
                 return self;
             }
 
-            if (
-                e instanceof ConnectedStateChanged &&
-                e.state == BluetoothLowEnergy.CONNECTION_STATE_CONNECTED
-            ) {
-                var name = _getName.invoke(_scanResult);
-                var write = _getWrite.invoke(e.device);
-                return _toWrite.invoke(name, write);
+            if (isConnected(e)) {
+                return _toWriting.invoke(_scanResult, (e as ConnectedStateChanged).device);
             }
 
-            Log.warn("unhandled event: " + e.toString());
-            return new Halt();
+            throw new Lang.InvalidValueException("unhandled");
         }
 
-        function start(info as Info) as String {
-            _pair.invoke(_scanResult);
-            _act = method(:pairing);
-            return pairing(info);
+        function isScanStateSuccess(e as Event) as Boolean {
+            return e instanceof ScanStateChange && e.status == BluetoothLowEnergy.STATUS_SUCCESS;
         }
 
-        function pairing(info as Info) as String {
-            return "Pairing";
+        function isProfileRegisterSuccess(e as Event) as Boolean {
+            return e instanceof ProfileRegister && e.status == BluetoothLowEnergy.STATUS_SUCCESS;
+        }
+
+        function isConnected(e as Event) as Boolean {
+            return (
+                e instanceof ConnectedStateChanged &&
+                e.state == BluetoothLowEnergy.CONNECTION_STATE_CONNECTED
+            );
         }
     }
 }

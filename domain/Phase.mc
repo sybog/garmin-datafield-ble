@@ -20,6 +20,8 @@ module Arc {
         }
     }
 
+    typedef Compute as (Method(info as Info) as String);
+
     class CharacteristicWrite {
         var characteristic as Characteristic;
         var status as Status;
