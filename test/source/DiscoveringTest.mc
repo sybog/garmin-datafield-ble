@@ -3,7 +3,6 @@ import Toybox.BluetoothLowEnergy;
 import Toybox.Lang;
 import Toybox.Test;
 
-// ---- compute: start ----
 (:test)
 function testStartTurnsScanOn(logger as Test.Logger) as Boolean {
     var spy = new Spy();
@@ -12,7 +11,6 @@ function testStartTurnsScanOn(logger as Test.Logger) as Boolean {
     return (r as String).equals("Scanning") && spy.scanCalls == 1 && spy.lastScan;
 }
 
-// ---- compute: countdown decrements ----
 (:test)
 function testCountsDownAfterStart(logger as Test.Logger) as Boolean {
     var spy = new Spy();
@@ -23,7 +21,6 @@ function testCountsDownAfterStart(logger as Test.Logger) as Boolean {
     return a.equals("2") && b.equals("1");
 }
 
-// ---- compute: at 0 turns scan off and returns Timeout ----
 (:test)
 function testAtZeroStopsScan(logger as Test.Logger) as Boolean {
     var spy = new Spy();
@@ -33,7 +30,6 @@ function testAtZeroStopsScan(logger as Test.Logger) as Boolean {
     return r.equals("Timeout") && spy.scanCalls == 2 && !spy.lastScan;
 }
 
-// ---- compute: negative stays Timeout without touching scan ----
 (:test)
 function testNegativeStaysTimeout(logger as Test.Logger) as Boolean {
     var spy = new Spy();
@@ -43,24 +39,21 @@ function testNegativeStaysTimeout(logger as Test.Logger) as Boolean {
     return r.equals("Timeout") && spy.scanCalls == 1;
 }
 
-// ---- on: ScanResults not found -> self ----
 (:test)
 function testOnScanResultsMissKeepsSelf(logger as Test.Logger) as Boolean {
     var spy = new Spy();
     var d = new $.Arc.Discovering(3, spy.method(:scan), spy.method(:find), spy.method(:toPair));
-    return d.on(new $.Arc.ScanResults(null as BluetoothLowEnergy.Iterator)) == d;
+    return d.on(new $.Arc.ScanResults(fakeIterator())) == d;
 }
 
-// ---- on: ScanResults found -> toPair phase ----
 (:test)
 function testOnScanResultsHitTransitions(logger as Test.Logger) as Boolean {
     var spy = new Spy();
     spy.found = true;
     var d = new $.Arc.Discovering(3, spy.method(:scan), spy.method(:find), spy.method(:toPair));
-    return d.on(new $.Arc.ScanResults(null as BluetoothLowEnergy.Iterator)) == spy.nextPhase;
+    return d.on(new $.Arc.ScanResults(fakeIterator())) == spy.nextPhase;
 }
 
-// ---- on: ScanStateChange -> self ----
 (:test)
 function testOnScanStateChangeKeepsSelf(logger as Test.Logger) as Boolean {
     var spy = new Spy();
@@ -68,21 +61,19 @@ function testOnScanStateChangeKeepsSelf(logger as Test.Logger) as Boolean {
     return d.on(new $.Arc.ScanStateChange(BluetoothLowEnergy.SCAN_STATE_SCANNING, BluetoothLowEnergy.STATUS_SUCCESS)) == d;
 }
 
-// ---- on: ProfileRegister -> self ----
 (:test)
 function testOnProfileRegisterKeepsSelf(logger as Test.Logger) as Boolean {
     var spy = new Spy();
     var d = new $.Arc.Discovering(3, spy.method(:scan), spy.method(:find), spy.method(:toPair));
-    return d.on(new $.Arc.ProfileRegister(null as BluetoothLowEnergy.Uuid, BluetoothLowEnergy.STATUS_SUCCESS)) == d;
+    return d.on(new $.Arc.ProfileRegister(fakeUuid(), BluetoothLowEnergy.STATUS_SUCCESS)) == d;
 }
 
-// ---- on: unhandled event throws ----
 (:test)
 function testOnUnknownEventThrows(logger as Test.Logger) as Boolean {
     var spy = new Spy();
     var d = new $.Arc.Discovering(3, spy.method(:scan), spy.method(:find), spy.method(:toPair));
     try {
-        d.on(new $.Arc.CharacteristicWrite(null as BluetoothLowEnergy.Characteristic, BluetoothLowEnergy.STATUS_SUCCESS));
+        d.on(new $.Arc.CharacteristicWrite(fakeCharacteristic(), BluetoothLowEnergy.STATUS_SUCCESS));
         return false;
     } catch (e) {
         return true;
