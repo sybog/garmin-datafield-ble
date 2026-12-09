@@ -1,4 +1,4 @@
 project.manifest = manifest.xml
 
-base.sourcePath = source;domain
+base.sourcePath = app;domain
 
