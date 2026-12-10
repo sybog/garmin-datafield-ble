@@ -7,7 +7,7 @@ module Arc {
     typedef Opts as { :writeType as BluetoothLowEnergy.WriteType };
     typedef Transform as (Method(info as Info) as ByteArray);
 
-    class Writing extends Phase {
+    class Writing extends Delegate {
         (:initialized)
         private var _name as String;
         (:initialized)
@@ -18,14 +18,13 @@ module Arc {
         private var _canWrite as Boolean = true;
 
         function initialize(name as String, w as Write, t as Transform) {
-            Phase.initialize();
+            Delegate.initialize();
             _name = name;
             _write = w;
             _t = t;
         }
 
         function compute(info as Info) as String {
-            Log.debug("write " + _canWrite);
             if (_canWrite) {
                 _write.invoke(_t.invoke(info), {
                     :writeType => BluetoothLowEnergy.WRITE_TYPE_WITH_RESPONSE,
@@ -35,14 +34,10 @@ module Arc {
             return _name;
         }
 
-        function on(e as Event) as Phase {
-            if (e instanceof CharacteristicWrite && e.status == BluetoothLowEnergy.STATUS_SUCCESS) {
-                Log.debug("wrote");
-                _canWrite = true;
-                return self;
-            }
-
-            throw new Lang.InvalidValueException("unhandled");
+        // Facade forwards only on success and halts on failure
+        function onCharacteristicWrite(ch as Characteristic, s as Status) as Void {
+            Log.debug("wrote");
+            _canWrite = true;
         }
     }
 }

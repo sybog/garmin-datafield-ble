@@ -5,15 +5,15 @@ import Toybox.Test;
 
 module WritingTest {
     (:test)
-    function testWritingComputeWritesOnce(logger as Test.Logger) as Boolean {
+    function testComputeWritesOnce(logger as Test.Logger) as Boolean {
         var spy = new Spy();
         var d = new $.Arc.Writing("SENSOR", spy.method(:write), spy.method(:transform));
-        var r = d.compute(Activity.getActivityInfo());
-        return (r as String).equals("SENSOR") && spy.writeCalls == 1;
+        var r = d.compute(Activity.getActivityInfo()) as String;
+        return r.equals("SENSOR") && spy.writeCalls == 1;
     }
 
     (:test)
-    function testWritingComputeSkipsWhenNotWritable(logger as Test.Logger) as Boolean {
+    function testComputeSkipsWhenNotWritable(logger as Test.Logger) as Boolean {
         var spy = new Spy();
         var d = new $.Arc.Writing("SENSOR", spy.method(:write), spy.method(:transform));
         d.compute(Activity.getActivityInfo());
@@ -22,44 +22,13 @@ module WritingTest {
     }
 
     (:test)
-    function testWritingOnWriteSuccessKeepsSelf(logger as Test.Logger) as Boolean {
-        var spy = new Spy();
-        var d = new $.Arc.Writing("SENSOR", spy.method(:write), spy.method(:transform));
-        return (
-            d.on(
-                new $.Arc.CharacteristicWrite(
-                    fakeCharacteristic(),
-                    BluetoothLowEnergy.STATUS_SUCCESS
-                )
-            ) == d
-        );
-    }
-
-    (:test)
-    function testWritingOnWriteSuccessAllowsRewrite(logger as Test.Logger) as Boolean {
+    function testOnWriteSuccessAllowsRewrite(logger as Test.Logger) as Boolean {
         var spy = new Spy();
         var d = new $.Arc.Writing("SENSOR", spy.method(:write), spy.method(:transform));
         d.compute(Activity.getActivityInfo());
-        d.on(
-            new $.Arc.CharacteristicWrite(
-                fakeCharacteristic(),
-                BluetoothLowEnergy.STATUS_SUCCESS
-            )
-        );
+        d.onCharacteristicWrite(fakeCharacteristic(), BluetoothLowEnergy.STATUS_SUCCESS);
         d.compute(Activity.getActivityInfo());
         return spy.writeCalls == 2;
-    }
-
-    (:test)
-    function testWritingOnUnknownEventThrows(logger as Test.Logger) as Boolean {
-        var spy = new Spy();
-        var d = new $.Arc.Writing("SENSOR", spy.method(:write), spy.method(:transform));
-        try {
-            d.on(new $.Arc.ScanResults(fakeIterator()));
-            return false;
-        } catch (e) {
-            return true;
-        }
     }
 
     class Spy {

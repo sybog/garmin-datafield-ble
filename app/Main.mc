@@ -10,70 +10,86 @@ module Arc {
 
     const LATEST_WRITE_DEVICE = "LATEST_WRITE_DEVICE";
 
+    const SCANNING_COUNTDOWN = 30;
+
     class Main extends Application.AppBase {
         (:initialized)
-        private var _bus as Bus;
+        private var _facade as Facade;
 
         function initialize() {
             AppBase.initialize();
-            _bus = new Bus(phase());
+            _facade = new Facade();
         }
 
         function onStart(state as Dictionary?) as Void {
-            BluetoothLowEnergy.setDelegate(_bus);
+            BluetoothLowEnergy.setDelegate(_facade);
             BluetoothLowEnergy.registerProfile({
                 :uuid => SVC,
-                :characteristics => [
-                    {
-                        :uuid => CHR,
-                        :descriptors => [],
-                    },
-                ],
+                :characteristics => [{ :uuid => CHR, :descriptors => [] }],
             });
 
+            var latest = Storage.getValue(LATEST_WRITE_DEVICE) as ScanResult?;
+
+            if (latest != null) {
+                pair(latest);
+            } else {
+                discover();
+            }
+
             var ss = state == null ? "" : state.toString();
-            Log.debug("start " + ss);
+            Log.info("start " + ss);
         }
 
         function onStop(state as Dictionary?) as Void {
             var ss = state == null ? "" : state.toString();
-            Log.debug("stop " + ss);
+            Log.info("stop " + ss);
         }
 
         function getInitialView() as [Views] or [Views, InputDelegates] {
-            return [new DataField("ARC", _bus.method(:compute))];
+            return [new DataField("ARC", _facade.method(:compute))];
         }
 
-        function phase() as Phase {
-            var latest = Storage.getValue(LATEST_WRITE_DEVICE) as ScanResult?;
-            
-            if (latest != null && pair(latest) != null) {
-                Log.info("pair latest device " + name(latest));
-                return pairing(latest);
-            }
-
-            Log.info("discover new device");
-            return discovering(30);
-        }
-
-        function discovering(countdown as Number) as Discovering {
-            return new Discovering(
-                countdown,
-                method(:scan),
+        function discover() as Void {
+            scan(true);
+            _facade.set(new Scanning(
+                SCANNING_COUNTDOWN,
                 method(:find),
                 method(:pair),
-                method(:pairing)
-            );
+                method(:onTimeout)
+            ));
+        }
+
+        function onTimeout() as Void {
+            scan(false);
+            _facade.halt();
+        }
+
+        function pair(r as ScanResult) as Void {
+            if (BluetoothLowEnergy.pairDevice(r) == null) {
+                Log.warn("rescan by pair failure");
+                discover();
+            } else {
+                scan(false);
+                _facade.set(new Pairing(r, method(:write)));
+            }
+        }
+
+        function write(r as ScanResult, d as Device) as Void {
+            var w = getWriteMethod(d);
+
+            if (w instanceof String) {
+                Log.warn(w);
+                _facade.halt();
+            } else {
+                Storage.setValue(LATEST_WRITE_DEVICE, r);
+                _facade.set(new Writing(name(r), w as Write, method(:hello)));
+            }
         }
 
         function scan(on as Boolean) as Void {
             BluetoothLowEnergy.setScanState(
                 on ? BluetoothLowEnergy.SCAN_STATE_SCANNING : BluetoothLowEnergy.SCAN_STATE_OFF
             );
-        }
-
-        function pair(r as ScanResult) as Device? {
-            return BluetoothLowEnergy.pairDevice(r);
         }
 
         function find(it as Iterator) as ScanResult? {
@@ -90,37 +106,29 @@ module Arc {
             return null;
         }
 
-        function pairing(r as ScanResult) as Phase {
-            return new Pairing(r, method(:writing));
-        }
-
         function name(r as ScanResult) as String {
             var n = r.getDeviceName();
             return n == null ? "UNKNOWN" : n;
         }
 
-        function write(d as Device) as Write {
+        function getWriteMethod(d as Device) as Write or String {
             var s = d.getService(SVC);
 
             if (s == null) {
-                throw new Lang.InvalidValueException("no service");
+                return "no service";
             }
             var ch = s.getCharacteristic(CHR);
 
             if (ch == null) {
-                throw new Lang.InvalidValueException("no characteristic");
+                return "no characteristic";
             }
 
             return ch.method(:requestWrite);
-        }
-
-        function writing(r as ScanResult, d as Device) as Phase {
-            Storage.setValue(LATEST_WRITE_DEVICE, r);
-            return new Writing(name(r), write(d), method(:hello));
         }
 
         function hello(info as Info) as ByteArray {
             return [0x41, 0x42, 0x4c, 0x45]b;
         }
     }
+
 }

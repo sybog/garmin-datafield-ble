@@ -5,6 +5,8 @@ import Toybox.Time;
 import Toybox.WatchUi;
 
 module Arc {
+    typedef Compute as (Method(info as Info) as String);
+
     class DataField extends WatchUi.SimpleDataField {
         (:initialized)
         private var _compute as Compute;
