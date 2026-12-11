@@ -31,8 +31,10 @@ module Arc {
             var latest = Storage.getValue(LATEST_WRITE_DEVICE) as ScanResult?;
 
             if (latest != null) {
+                Log.info("pair latest");
                 pair(latest);
             } else {
+                Log.info("scan new");
                 discover();
             }
 

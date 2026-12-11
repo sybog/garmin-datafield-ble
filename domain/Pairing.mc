@@ -17,6 +17,10 @@ module Arc {
             _toWriting = w;
         }
 
+        function toString() as String {
+            return "Pairing<" + hashCode() + ">";
+        }
+
         function compute(info as Info) as String {
             return "Pairing";
         }

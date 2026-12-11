@@ -77,6 +77,10 @@ module Arc {
                 Delegate.initialize();
             }
 
+            function toString() as String {
+                return "Halt<" + hashCode() + ">";
+            }
+
             function compute(info as Info) as String {
                 return "HALT";
             }
