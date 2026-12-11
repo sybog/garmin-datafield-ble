@@ -25,6 +25,10 @@ module Arc {
             _onTimeout = ot;
         }
 
+        function toString() as String {
+            return "Scanning<" + hashCode() + ">";
+        }
+
         function compute(info as Info) as String {
             if (_countdown <= 0) {
                 _onTimeout.invoke();

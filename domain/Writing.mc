@@ -24,6 +24,10 @@ module Arc {
             _t = t;
         }
 
+        function toString() as String {
+            return "Writing<" + hashCode() + ">";
+        }
+
         function compute(info as Info) as String {
             if (_canWrite) {
                 _write.invoke(_t.invoke(info), {
