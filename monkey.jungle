@@ -1,4 +1,4 @@
 project.manifest = manifest.xml
-
-base.sourcePath = app;domain
+base.sourcePath = domain;test
+base.resourcePath = resources
 

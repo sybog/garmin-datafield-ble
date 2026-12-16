@@ -5,7 +5,7 @@ import Toybox.Lang;
 import Toybox.WatchUi;
 
 module Arc {
-    class Host extends Application.AppBase {
+    class Main extends Application.AppBase {
         function initialize() {
             AppBase.initialize();
         }
