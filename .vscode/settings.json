@@ -1,0 +1,9 @@
+{
+    "monkeyC.jungleFiles": "monkey.jungle",
+    "monkeyC.testDevices": [
+        "fenix7x",
+        "instinct2"
+    ],
+    "monkeyC.typeCheckLevel": "Strict",
+    "monkeyC.compilerOptions": ""
+}

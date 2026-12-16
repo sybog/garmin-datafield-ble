@@ -1,4 +1,0 @@
-project.manifest = manifest.xml
-
-base.sourcePath = ../app;../domain;source
-base.resourcePath = ../resources

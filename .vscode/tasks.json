@@ -1,12 +1,19 @@
 {
-  "version": "2.0.0",
-  "tasks": [
-    {
-      "label": "build: device (arc-<product>)",
-      "type": "shell",
-      "group": { "kind": "build", "isDefault": true },
-      "command": "set -a; . ./.env; set +a; for d in fenix7x instinct2; do \"$CONNECTIQ_SDK/bin/monkeyc\" -f monkey.jungle -d \"$d\" -y \"$DEV_KEY\" -o \"bin/arc-$d.prg\" || exit 1; done",
-      "problemMatcher": []
-    }
-  ]
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "monkeyc: fenix7x",
+            "type": "monkeyc",
+            "device": "fenix7x",
+            "outputFile": "arc-fenix7x",
+            "group": "build"
+        },
+        {
+            "label": "monkeyc: instinct2",
+            "type": "monkeyc",
+            "device": "instinct2",
+            "outputFile": "arc-instinct2",
+            "group": "build"
+        }
+    ]
 }
